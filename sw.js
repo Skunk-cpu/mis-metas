@@ -1,9 +1,9 @@
-const CACHE = "mis-metas-shell-v2-4-1";
+const CACHE = "mis-metas-shell-v2-4-2";
 const ROOT = self.registration.scope;
 const ASSETS = [
   "./","./index.html","./style.css?r=24b","./app.js?r=24b","./model.js?r=24b","./visuals.js?r=24b","./vault.js?r=24b","./process-map.js?r=24b","./finances22.js?r=24b","./merge22.js?r=24b","./circuit-map.js?r=24b","./orbit-map.js?r=24b","./manifest.webmanifest",
-  "./assets/favicon-metas-v3-48.png","./assets/logo-metas-v3-96.png","./assets/logo-metas-v3-192.png","./assets/apple-touch-metas-v3-192.png",
-  "./assets/logo-metas-v3-512.png","./assets/logo-metas-maskable-v3-512.png","./assets/splash-metas-v3.webp","./assets/avatar-yo-aurora.webp"
+  "./assets/favicon-metas-v3-48.png","./assets/logo-metas-v3-96.png","./assets/logo-metas-v3-192.png","./assets/apple-touch-metas-v4-192.png",
+  "./assets/logo-metas-v3-512.png","./assets/logo-metas-maskable-v4-512.png","./assets/logo-metas-any-v4-192.png","./assets/logo-metas-any-v4-512.png","./assets/splash-metas-v3.webp","./assets/avatar-yo-aurora.webp"
 ];
 const URLS = new Set(ASSETS.map(path=>new URL(path,ROOT).href));
 self.addEventListener("install",event=>{

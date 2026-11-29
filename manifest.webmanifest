@@ -10,19 +10,19 @@
   "theme_color": "#040d18",
   "icons": [
     {
-      "src": "./assets/logo-metas-v3-192.png",
+      "src": "./assets/logo-metas-any-v4-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./assets/logo-metas-v3-512.png",
+      "src": "./assets/logo-metas-any-v4-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./assets/logo-metas-maskable-v3-512.png",
+      "src": "./assets/logo-metas-maskable-v4-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

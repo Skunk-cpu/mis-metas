@@ -1241,7 +1241,7 @@ function profile() {
       <div class="actions">${btn("export","Exportar copia cifrada",{theme:"primary"})}${btn("import","Importar copia",{theme:"ghost"})}${btn("export-json","Exportar JSON sin cifrar",{theme:"link"})}</div>
       ${session.payload.previous?btn("restore-previous","Recuperar datos anteriores a la última importación",{theme:"link"}):""}
       ${Object.keys(session.payload.legacyCopies??{}).length?btn("restore-legacy","Recuperar una copia anterior de 2.0",{theme:"link"}):""}`)+
-    panel(`<h2>Instalación</h2><p>Mis Metas 2.4.1</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
+    panel(`<h2>Instalación</h2><p>Mis Metas 2.4.2</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
       ${btn("check-update","Buscar actualización",{theme:"ghost"})}</div>`);
 }
 function confirmImport(imported, source, recovery=false) {
