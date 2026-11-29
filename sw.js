@@ -1,7 +1,7 @@
-const CACHE = "mis-metas-shell-v2-3-1";
+const CACHE = "mis-metas-shell-v2-3-2";
 const ROOT = self.registration.scope;
 const ASSETS = [
-  "./","./index.html","./style.css?r=23b","./app.js?r=23b","./model.js?r=23b","./visuals.js?r=23b","./vault.js?r=23b","./process-map.js?r=23b","./finances22.js?r=23b","./merge22.js?r=23b","./circuit-map.js?r=23b","./manifest.webmanifest",
+  "./","./index.html","./style.css?r=23c","./app.js?r=23c","./model.js?r=23c","./visuals.js?r=23c","./vault.js?r=23c","./process-map.js?r=23c","./finances22.js?r=23c","./merge22.js?r=23c","./circuit-map.js?r=23c","./orbit-map.js?r=23c","./manifest.webmanifest",
   "./assets/favicon-metas-v3-48.png","./assets/logo-metas-v3-96.png","./assets/logo-metas-v3-192.png","./assets/apple-touch-metas-v3-192.png",
   "./assets/logo-metas-v3-512.png","./assets/logo-metas-maskable-v3-512.png","./assets/splash-metas-v3.webp","./assets/avatar-yo-aurora.webp"
 ];

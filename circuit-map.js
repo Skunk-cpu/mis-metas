@@ -137,7 +137,7 @@ export function mountCircuit(view, model, section, opts) {
   const svg = board.querySelector("svg"), band = board.querySelector(".cmap-band");
   const nodeEls = new Map([...board.querySelectorAll(".cnode")].map(el => [el.dataset.id, el]));
   const lay = layering(model, section.ids);
-  const width = opts.full ? 116 : nodeWidth(view.clientWidth);
+  const width = opts.full ? (opts.dir === "h" ? 116 : 120) : nodeWidth(view.clientWidth);
   for (const el of nodeEls.values()) el.style.setProperty("--w", width + "px");
   const size = new Map([...nodeEls].map(([id, el]) => [id, {w: el.offsetWidth, h: el.offsetHeight}]));
   const box = new Map();
@@ -152,7 +152,7 @@ export function mountCircuit(view, model, section, opts) {
       y += h + GAP_X + 10;
     }
     maxW = PAD * 2 + Math.min(cols, list.length) * (width + GAP_X) - GAP_X;
-  } else if (opts.full) {
+  } else if (opts.full && opts.dir === "h") {
     ({maxW, y} = placeHorizontal(lay, size, width, box, band, view));
   } else {
     const heights = lay.layers.map(l => Math.max(24, ...l.filter(n => n.real).map(n => size.get(n.id).h)));
@@ -205,10 +205,10 @@ export function mountCircuit(view, model, section, opts) {
   for (const [id, el] of nodeEls) { const b = box.get(id); if (b) { el.style.left = b.x + "px"; el.style.top = b.y + "px"; } }
   board.style.width = natW + "px"; board.style.height = natH + "px";
   svg.setAttribute("viewBox", `0 0 ${natW} ${natH}`); svg.style.width = natW + "px"; svg.style.height = natH + "px";
-  if (!model.plain) svg.querySelector("g").innerHTML = opts.full ? wiresH(lay, box, opts.tone) : wires(lay, box, model, opts.tone);
+  if (!model.plain) svg.querySelector("g").innerHTML = opts.full && opts.dir === "h" ? wiresH(lay, box, opts.tone) : wires(lay, box, model, opts.tone);
   // Zoom
   let zoom = 1;
-  const fitAll = () => opts.full ? Math.max(0.4, Math.min(1, view.clientWidth / natW, maxViewH() / natH)) : Math.max(0.45, Math.min(1, view.clientWidth / natW));
+  const fitAll = () => opts.full && opts.dir === "h" ? Math.max(0.4, Math.min(1, view.clientWidth / natW, maxViewH() / natH)) : opts.full ? Math.max(0.4, Math.min(1, view.clientWidth / natW)) : Math.max(0.45, Math.min(1, view.clientWidth / natW));
   const fitWidth = () => Math.min(1, view.clientWidth / natW);
   const maxViewH = () => opts.full ? Math.max(200, view.closest(".cmap-full").clientHeight - view.offsetTop - 30) : Math.max(300, Math.min(innerHeight * 0.6, 620));
   const apply = (z, focus) => {
@@ -226,7 +226,8 @@ export function mountCircuit(view, model, section, opts) {
     const s = opts.getScale();
     if (s === -1) return fitAll();
     if (s > 0) return s / 100;
-    if (opts.full) return Math.max(0.7, Math.min(1, view.clientWidth / natW, maxViewH() / natH));
+    if (opts.full && opts.dir === "h") return Math.max(0.7, Math.min(1, view.clientWidth / natW, maxViewH() / natH));
+    if (opts.full) return Math.min(0.75, Math.max(0.6, view.clientWidth / natW));
     return Math.max(0.7, fitWidth());
   };
   apply(initial());
@@ -275,7 +276,7 @@ function wires(lay, box, model, tone) {
   for (const l of ins.values()) sortX(l, "in");
   const port = (b, list, c, bottom) => {
     const k = list.indexOf(c), n = list.length;
-    const dx = n === 1 ? 0 : (k / (n - 1) - 0.5) * b.w * 0.42;
+    const dx = n === 1 || (!bottom && n >= 3) ? 0 : (k / (n - 1) - 0.5) * b.w * 0.42;
     const capAt = b.w * CAP * (Math.abs(dx) / (b.w / 2));
     return {x: b.x + b.w / 2 + dx, y: bottom ? b.y + b.h - capAt : b.y + capAt};
   };
@@ -392,7 +393,7 @@ function wiresH(lay, box, tone) {
   const inPort = (b, ch) => {
     const list = ins.get(ch.to), k = list.indexOf(ch), n = list.length, cap = b.w * CAP;
     const top = b.y + cap + 6, bottom = b.y + b.h - cap - 6;
-    return {x: b.x, y: n === 1 ? b.y + b.h / 2 : top + (bottom - top) * k / (n - 1)};
+    return {x: b.x, y: n === 1 || n >= 3 ? b.y + b.h / 2 : top + (bottom - top) * k / (n - 1)};
   };
   return lay.chains.map(ch => {
     const first = box.get(ch.chain[0]);

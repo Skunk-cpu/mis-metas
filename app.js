@@ -1,10 +1,11 @@
-import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=23b";
-import {icon, avatar} from "./visuals.js?r=23b";
-import * as vault from "./vault.js?r=23b";
-import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=23b";
-import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=23b";
-import {money, allocation, available, applyContribution} from "./finances22.js?r=23b";
-import {importPlan} from "./merge22.js?r=23b";
+import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=23c";
+import {icon, avatar} from "./visuals.js?r=23c";
+import * as vault from "./vault.js?r=23c";
+import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=23c";
+import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=23c";
+import {orbitLayout, orbitHTML, attachZoom} from "./orbit-map.js?r=23c";
+import {money, allocation, available, applyContribution} from "./finances22.js?r=23c";
+import {importPlan} from "./merge22.js?r=23c";
 
 const $ = id => document.getElementById(id);
 const screen = $("screen"), nav = $("nav"), modal = $("modal");
@@ -439,11 +440,11 @@ function home() {
   const progress = generalProgress(active);
   const upcoming = nextEvents();
   const overdue = events(data.goals).filter(e=>e.date<=today());
-  return `<header class="brand">
+  const brand=`<header class="brand">
     <img class="brand-mark" src="./assets/logo-metas-v3-192.png" width="192" height="192" alt=""><div><h1>Mis Metas</h1><p>Mi plan de vida</p></div>
     <div class="head-actions">${btn("notices","",{glyph:"bell",theme:"icon-btn "+(overdue.length?"unread":""),aria:"Avisos"})}${btn("profile","",{glyph:"settings",theme:"icon-btn",aria:"Configuración"})}</div>
-  </header>
-  <section class="radial" aria-label="Mapa de categorías" data-no-swipe>
+  </header>`;
+  const radial=`<section class="radial" aria-label="Mapa de categorías" data-no-swipe>
     <svg class="connections" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="link"><stop stop-color="#6d4aff"/><stop offset=".5" stop-color="#1bcaff"/><stop offset="1" stop-color="#c45eff"/></linearGradient></defs>
       <ellipse cx="50" cy="49" rx="36" ry="31" class="orbit"/><ellipse cx="50" cy="94" rx="31" ry="4.6" class="base-orbit"/><ellipse cx="50" cy="94" rx="21" ry="3" class="base-orbit inner"/>
@@ -457,13 +458,16 @@ function home() {
         <svg class="hex" viewBox="0 0 110 116" aria-hidden="true"><path d="M47 5Q55 0 63 5l37 22q7 4 7 13v36q0 9-7 13l-37 22q-8 5-16 0L10 89q-7-4-7-13V40q0-9 7-13z"/></svg>
         <span class="node-content">${icon(c.icon)}<b>${esc(c.name)}</b><small>${value===null?"—":value+"%"}</small></span></button>`;
     }).join("")}
-  </section>
-  ${pages>1?`<div class="radial-pager">${btn("radial-prev","",{glyph:"left",aria:"Áreas anteriores",theme:"icon-btn"})}<span>${radialPage+1} / ${pages}</span>${btn("radial-next","",{glyph:"right",aria:"Áreas siguientes",theme:"icon-btn"})}</div>`:""}
-  <section class="overall" title="Promedio de pasos completados por meta activa, incluidos objetivos finalizados sin pasos">
+  </section>`;
+  const pager=`${pages>1?`<div class="radial-pager">${btn("radial-prev","",{glyph:"left",aria:"Áreas anteriores",theme:"icon-btn"})}<span>${radialPage+1} / ${pages}</span>${btn("radial-next","",{glyph:"right",aria:"Áreas siguientes",theme:"icon-btn"})}</div>`:""}`;
+  const rest=`<section class="overall" title="Promedio de pasos completados por meta activa, incluidos objetivos finalizados sin pasos">
     ${icon("trend")}<div><div class="row"><h2>Progreso general</h2><strong>${progress===null?"—":progress+"%"}</strong></div>${bar(progress)}</div></section>
   <section class="upcoming"><div class="row"><h2>${icon("calendar")}Próximos pasos</h2>${btn("agenda","Ver todo",{theme:"link"})}</div>
     ${upcoming.map(e=>eventRow(e)).join("") || empty("Tus pasos con fecha aparecerán acá.")}</section>
   <div class="center">${btn("new-goal","+ Nueva Meta",{theme:"primary large"})}</div>`;
+  // De costado: el mapa de Inicio ocupa la pantalla y el resto queda en una columna al lado.
+  if (landscapeMap()) return `<div class="home-land"><div class="hl-map">${radial}${pager}</div><div class="hl-side">${brand}${rest}</div></div>`;
+  return brand+radial+pager+rest;
 }
 function filteredGoals() {
   const q = filters.query.trim().toLocaleLowerCase("es");
@@ -510,10 +514,11 @@ function goalCollection() {
   </section>`).join("");
 }
 const mapColumns=()=>Math.round(innerWidth/40);
-let legacyScale=100, mapPage=0, mapScale=0, mapCollapsed=false, mapObserver, mapDrawing, legacyDrawing, mapControls=[];
+let orbitDrawing, orbitScale=0, legacyScale=100, mapPage=0, mapScale=0, mapCollapsed=false, mapObserver, mapDrawing, legacyDrawing, mapControls=[];
 // De costado (horizontal y baja altura): mapa circuito a pantalla completa. Vertical: mapa clásico.
 const landscapeQuery=matchMedia("(orientation: landscape) and (max-height: 600px)");
 const landscapeMap=()=>landscapeQuery.matches;
+const mapDirection=()=>{ try { return localStorage.getItem("mis-metas-direccion-mapa")==="h"?"h":"v"; } catch { return "v"; } };
 function circuitMap(g) {
   const model=buildCircuit(g.steps);
   const parts=sections(model);
@@ -547,7 +552,7 @@ function circuitMap(g) {
     <header class="cmap-top">
       ${icon(cat(g.categoryId).icon)}<strong>${esc(g.name)}</strong><b>${progress===null?"":progress+"%"}</b>
       <span class="cmap-top-split">${tasks!==null?`Tareas ${tasks}%`:""}${money!==null?` · Ahorro ${money}%`:""}</span>
-      <div class="cmap-tools" data-no-swipe>${btn("map-center","Ajustar",{theme:"ghost"})}${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}</div>
+      <div class="cmap-tools" data-no-swipe>${btn("map-dir",mapDirection()==="h"?"→":"↓",{aria:mapDirection()==="h"?"Mapa de izquierda a derecha. Cambiar a arriba hacia abajo":"Mapa de arriba hacia abajo. Cambiar a izquierda a derecha",theme:"ghost"})}${btn("map-center","Ajustar",{theme:"ghost"})}${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}</div>
     </header>
     ${model.plain?'<p class="map-hint">Sin dependencias todavía: los pasos se muestran en orden.</p>':""}
     ${canvas}
@@ -561,17 +566,20 @@ function mountMap() {
   mapObserver?.disconnect();
   mapControls=[];
   document.body.classList.toggle("map-full",Boolean(screen.querySelector(".cmap-full")));
+  document.body.classList.toggle("land-home",Boolean(screen.querySelector(".home-land")));
+  const orbit=screen.querySelector(".orbit-view");
+  if (orbit && orbitDrawing) mapControls.push(attachZoom(orbit,orbitDrawing.w,orbitDrawing.h,{single:Boolean(categoryPage),getScale:()=>orbitScale,setScale:v=>{orbitScale=v;}}));
   if (screen.querySelector(".process-board")) mountLegacy();
-  if (!mapDrawing || !screen.querySelector(".cmap-view")) return;
+  if (!mapDrawing || !screen.querySelector(".cmap-view:not(.orbit-view)")) return;
   const {model,parts,tone}=mapDrawing;
   const mountView=view=>{
     if (view.dataset.mounted || !view.offsetParent) return;
     view.dataset.mounted="1";
-    const control=mountCircuit(view,model,parts[Number(view.dataset.section)],{tone,full:true,getScale:()=>mapScale,setScale:v=>{mapScale=v;}});
+    const control=mountCircuit(view,model,parts[Number(view.dataset.section)],{tone,full:true,dir:mapDirection(),getScale:()=>mapScale,setScale:v=>{mapScale=v;}});
     control.section=Number(view.dataset.section);
     mapControls.push(control);
   };
-  screen.querySelectorAll(".cmap-view").forEach(mountView);
+  screen.querySelectorAll(".cmap-view:not(.orbit-view)").forEach(mountView);
   screen.querySelectorAll(".cmap-section").forEach(d=>d.addEventListener("toggle",()=>{if (d.open) mountView(d.querySelector(".cmap-view"));}));
 }
 const legacyColors=["done","ready","working","blocked","waiting","cancelled"];
@@ -667,7 +675,29 @@ function stepList(g) {
     </div>`;
   }).join("")||empty(g.steps.length?"Ningún paso coincide con los filtros.":"Añadí los pasos que necesitás para conseguir tu meta.");
 }
+function orbitView() {
+  const category=categoryPage && cat(categoryPage);
+  const items=filteredGoals();
+  const active=data.goals.filter(g=>!g.archived && g.status!=="Cancelado");
+  const groups=(category?[category]:data.categories).filter(c=>items.some(g=>g.categoryId===c.id));
+  const clusters=groups.map(c=>{
+    const matching=active.filter(g=>g.categoryId===c.id);
+    return {cat:c,value:generalProgress(matching)??(matching.length===1?economicProgress(matching[0]):null),
+      goals:items.filter(g=>g.categoryId===c.id).map(g=>({goal:g,progress:goalProgress(g),done:g.status==="Completado"}))};
+  });
+  const total=items.length;
+  orbitDrawing=clusters.length?orbitLayout(clusters,Boolean(category)):null;
+  return `<section class="cmap-full orbit-full" aria-label="Mapa de metas a pantalla completa">
+    <header class="cmap-top">${category?btn("back","",{glyph:"back",aria:"Volver",theme:"icon-btn"}):""}
+      ${icon(category?category.icon:"target")}<strong>${esc(category?category.name:"Mis metas")}</strong><span class="cmap-top-split">${total} ${total===1?"meta":"metas"}${filters.query||filters.status||filters.priority?" · con filtros":""}</span>
+      <div class="cmap-tools" data-no-swipe>${btn("map-center","Ajustar",{theme:"ghost"})}${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}</div>
+    </header>
+    ${orbitDrawing?orbitHTML(orbitDrawing,{center:`<span class="avatar orb-avatar">${profileAvatar(data.profile.avatar)}<strong>${esc(data.profile.name||"Yo")}</strong></span>`,icon,esc,single:Boolean(category)}):empty("No hay metas con esta selección.")}
+    <p class="cmap-exit">Tocá una meta para ver su mapa · Girá el teléfono para volver</p>
+  </section>`;
+}
 function goalsView() {
+  if (landscapeMap() && viewMode()==="mapa") return orbitView();
   const category=categoryPage && cat(categoryPage);
   const headings=category
     ? `<header class="page-head">${btn("back","",{glyph:"back",aria:"Volver",theme:"icon-btn"})}
@@ -773,6 +803,7 @@ async function submitWizard() {
 function detailView(g) {
   const c = cat(g.categoryId), tasks = taskProgress(g), saved = economicProgress(g);
   const main = goalProgress(g);
+  const activeSteps=g.steps.filter(s=>s.status!=="Cancelado");
   const indexed=new Map(g.steps.map(s=>[s.id,s]));
   const next=g.steps.find(s=>["Pendiente","En curso"].includes(taskState(s,indexed)));
   let content = "";
@@ -802,13 +833,18 @@ function detailView(g) {
   return `<header class="page-head detail-head">
     ${btn("goal-back","",{glyph:"back",aria:"Volver",theme:"icon-btn"})}<h1 style="--hue:${c.color}">${icon(c.icon)}${esc(g.name)}</h1>
     ${btn("goal-menu","•••",{aria:"Acciones de la meta",theme:"icon-btn"})}</header>
-    ${mapVisible?`<p class="map-hint">${esc(g.status)}${g.date?" · "+prettyDate(g.date):""}${g.price?" · "+fmt(g.saved,g.currency)+" de "+fmt(g.price,g.currency):""}</p>`:`<div class="goal-summary"><div class="ring" style="--progress:${main??0}%"><strong>${main===null?"—":main+"%"}</strong><small>${tasks!==null&&saved!==null?"Pasos y ahorro":tasks!==null?"Pasos":saved!==null?"Ahorro":"Progreso"}</small></div>
-    <div class="summary-text">${g.date?`<div>${icon("calendar")}<span>Objetivo · ${prettyDate(g.date)}</span></div>`:""}
-      ${g.price?`<div>${icon("coins")}<span>Presupuesto · ${fmt(g.price,g.currency)}</span></div>`:""}
+    ${mapVisible?`<p class="map-hint">${esc(g.status)}${g.date?" · "+prettyDate(g.date):""}${g.price?" · "+fmt(g.saved,g.currency)+" de "+fmt(g.price,g.currency):""}</p>`:`<div class="goal-summary"><div class="ring" style="--progress:${main??0}%"><strong>${main===null?"—":main+"%"}</strong><small>Progreso</small></div>
+    <div class="summary-text">
       <div>${icon("clock")}<span>Estado · <b class="status">${esc(g.status)}</b></span></div>
-      ${tasks!==null&&saved!==null?`<div>${icon("list")}<span>Tareas · ${tasks}%</span></div><div>${icon("coins")}<span>Ahorro · ${saved}% · ${fmt(g.saved,g.currency)} de ${fmt(g.price,g.currency)}</span></div>`:""}
+      ${g.date?`<div>${icon("calendar")}<span>Objetivo · ${prettyDate(g.date)}</span></div>`:""}
+      ${tasks!==null?`<div class="task-mini"><span class="mini-ring" style="--p:${tasks}%"><b>${tasks}%</b></span><span>Tareas · ${activeSteps.filter(s=>s.status==="Completado").length} de ${activeSteps.length}</span></div>`:""}
       ${next?`<small>Próximo · ${esc(next.name)}</small>`:""}
-    </div></div>`}
+    </div></div>
+    ${g.price?`<div class="money-track" style="--p:${Math.min(100,saved??0)}%">
+      <div class="money-head"><span>${icon("coins")}Ahorro</span><b>${saved??0}%</b></div>
+      <div class="money-bar"><i></i></div>
+      <div class="money-scale"><span>${fmt(0,g.currency)}</span>${num(g.saved)>0&&num(g.saved)<g.price?`<b>${fmt(g.saved,g.currency)}</b>`:""}<span>${fmt(g.price,g.currency)}</span></div>
+    </div>`:""}`}
     ${savingActions}
     ${buttons("detail-tab",[["plan","Plan y pasos"],["details","Detalles"],["expenses","Gastos"],["notes","Notas"]],detailTab)}
     ${content}`;
@@ -1078,7 +1114,7 @@ function profile() {
       <div class="actions">${btn("export","Exportar copia cifrada",{theme:"primary"})}${btn("import","Importar copia",{theme:"ghost"})}${btn("export-json","Exportar JSON sin cifrar",{theme:"link"})}</div>
       ${session.payload.previous?btn("restore-previous","Recuperar datos anteriores a la última importación",{theme:"link"}):""}
       ${Object.keys(session.payload.legacyCopies??{}).length?btn("restore-legacy","Recuperar una copia anterior de 2.0",{theme:"link"}):""}`)+
-    panel(`<h2>Instalación</h2><p>Mis Metas 2.3.1</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
+    panel(`<h2>Instalación</h2><p>Mis Metas 2.3.2</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
       ${btn("check-update","Buscar actualización",{theme:"ghost"})}</div>`);
 }
 function confirmImport(imported, source, recovery=false) {
@@ -1234,6 +1270,7 @@ const commands = {
   },
   "detail-tab":id=>{detailTab=id;render();},
   "map-jump":id=>{ if (mapControls.length) return jumpToStep(id); mapPage=Number(id);mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0); },
+  "map-dir":()=>{ try { localStorage.setItem("mis-metas-direccion-mapa",mapDirection()==="h"?"v":"h"); } catch {} mapScale=0; render(); },
   "map-center":()=>{ if (mapControls.length) return mapControls.forEach(c=>c.fit()); legacyScale=100;mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0); },
   "map-zoom":id=>{ if (mapControls.length) return mapControls.forEach(c=>c.zoomBy(id==="in"?1.2:1/1.2)); legacyScale=Math.min(175,Math.max(100,legacyScale+(id==="in"?25:-25)));render(); },
   "map-collapse":()=>{mapCollapsed=!mapCollapsed;render();},
@@ -1390,7 +1427,7 @@ window.addEventListener("resize",()=>{
   lastMapColumns=columns;
   if (session&&goal()&&detailTab==="plan"&&viewMode()==="mapa"&&!overlay) render();
 });
-landscapeQuery.addEventListener("change",()=>{ if (session&&goal()&&detailTab==="plan"&&viewMode()==="mapa"&&!overlay) render(); });
+landscapeQuery.addEventListener("change",()=>{ if (session&&!overlay&&!modal.open&&!drafts?.open) { mapScale=0; orbitScale=0; render(); } });
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});
 history.scrollRestoration="manual";
