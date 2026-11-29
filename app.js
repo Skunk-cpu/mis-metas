@@ -1,11 +1,11 @@
-import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events, isCourse, courseStats} from "./model.js?r=24a";
-import {icon, avatar} from "./visuals.js?r=24a";
-import * as vault from "./vault.js?r=24a";
-import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=24a";
-import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=24a";
-import {orbitLayout, orbitHTML, attachZoom} from "./orbit-map.js?r=24a";
-import {money, allocation, available, applyContribution} from "./finances22.js?r=24a";
-import {importPlan} from "./merge22.js?r=24a";
+import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events, isCourse, courseStats} from "./model.js?r=24b";
+import {icon, avatar} from "./visuals.js?r=24b";
+import * as vault from "./vault.js?r=24b";
+import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=24b";
+import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=24b";
+import {orbitLayout, orbitHTML, attachZoom} from "./orbit-map.js?r=24b";
+import {money, allocation, available, applyContribution} from "./finances22.js?r=24b";
+import {importPlan} from "./merge22.js?r=24b";
 
 const $ = id => document.getElementById(id);
 const screen = $("screen"), nav = $("nav"), modal = $("modal");
@@ -1002,23 +1002,33 @@ function editStep(id, relation = {}) {
   const previous = g.steps.find(s=>s.id===id);
   const s = previous || {id:uid(),type:"task",status:"Pendiente",parentId:relation.parent??"",dependencies:relation.after?[relation.after]:[]};
   const related=g.steps.find(step=>step.id===(relation.before??relation.after??relation.parent));
-  const deps = g.steps.filter(x=>x.id!==s.id).map(x=>`<label class="check-label"><input type="checkbox" name="dependency" value="${esc(x.id)}" ${s.dependencies.includes(x.id)?"checked":""}>${esc(x.name)}</label>`).join("");
+  const others=g.steps.filter(x=>x.id!==s.id);
+  const depBox=x=>`<label class="check-label"><input type="checkbox" name="dependency" value="${esc(x.id)}" ${s.dependencies.includes(x.id)?"checked":""}>${esc(x.name)}</label>`;
+  const depTasks=others.filter(x=>!isCourse(x)), depCourses=others.filter(isCourse);
+  const chosen=others.filter(x=>s.dependencies.includes(x.id)).map(x=>x.name);
+  const chosenText=chosen.length?chosen.slice(0,2).join(" · ")+(chosen.length>2?` y ${chosen.length-2} más`:""):"Ninguna: se puede hacer en paralelo";
+  const extra=[s.description,s.contact,s.requested,s.followup,s.estimate,s.cost,s.notes,s.link].some(v=>v!==undefined&&v!==null&&v!=="");
+  const pair=(a,b)=>`<div class="form-pair">${a}${b}</div>`;
   formDialog(previous?"Editar paso":relation.parent?"Añadir subtarea":"Añadir paso",
     (related?`<p class="muted">${relation.before?"Antes de":relation.after?"Después de":"Subtarea de"} · ${esc(related.name)}</p>`:"")+input("name","Nombre del paso",s.name,'required maxlength="150"')+
-    select("type","Tipo",types,s.type)+select("status","Estado",options(states),s.status)+
-    select("priority","Prioridad",options(priorities),s.priority??"Media")+
-    select("parentId","Subtarea de",[["","Ningún paso"],...g.steps.filter(x=>x.id!==s.id).map(x=>[x.id,x.name])],s.parentId??"")+
-    area("description","Descripción",s.description)+
-    input("date","Fecha prevista",s.date,'type="date"')+input("doneDate","Fecha de realización",s.doneDate,'type="date"')+
-    `<details ${s.type==="wait"?"open":""}><summary>Seguimiento, costes y enlaces</summary>
-    ${input("contact","Persona u organismo",s.contact,'maxlength="150"')}${input("requested","Fecha de solicitud",s.requested,'type="date"')}
-    ${input("followup","Recordatorio interno",s.followup,'type="date"')}${amount("estimate","Coste estimado",s.estimate??"")}${amount("cost","Coste real",s.cost??"")}
+    pair(select("type","Tipo",types,s.type),select("status","Estado",options(states),s.status))+
+    pair(select("priority","Prioridad",options(priorities),s.priority??"Media"),
+      select("parentId","Subtarea de",[["","Ningún paso"],...others.map(x=>[x.id,x.name])],s.parentId??""))+
+    pair(input("date","Fecha prevista",s.date,'type="date"'),input("doneDate","Fecha de realización",s.doneDate,'type="date"'))+
+    (others.length?`<details class="dep-box"><summary>Depende de (${chosen.length}) <small>${esc(chosenText)}</small></summary>
+      ${depTasks.map(depBox).join("")}
+      ${depCourses.length?`<details class="dep-courses"><summary>Cursos (${depCourses.length})</summary>${depCourses.map(depBox).join("")}</details>`:""}
+      ${area("exception","Motivo si lo completás antes que sus dependencias",s.exception)}</details>`:"")+
+    `<details class="more-fields" ${extra||s.type==="wait"?"open":""}><summary>Más detalles: descripción, seguimiento, costes y enlaces</summary>
+    ${area("description","Descripción",s.description)}
+    ${pair(input("contact","Persona u organismo",s.contact,'maxlength="150"'),input("requested","Fecha de solicitud",s.requested,'type="date"'))}
+    ${pair(amount("estimate","Coste estimado",s.estimate??""),amount("cost","Coste real",s.cost??""))}
+    ${input("followup","Recordatorio interno",s.followup,'type="date"')}
     ${area("notes","Notas",s.notes)}${input("link","Enlace",s.link,'type="url" maxlength="2048"')}${httpLink(s.link)?`<a href="${esc(httpLink(s.link))}" rel="noopener noreferrer" target="_blank">Abrir enlace</a>`:""}</details>`+
-    (deps?`<details ${s.dependencies.length?"open":""}><summary>Dependencias</summary>${deps}${area("exception","Motivo de excepción si se completa antes",s.exception)}</details>`:"")+
-    (previous?`<div class="actions reorder">${g.steps.indexOf(s)>0?btn("step-up","Subir",{id:s.id}):""}
-    ${g.steps.indexOf(s)<g.steps.length-1?btn("step-down","Bajar",{id:s.id}):""}${btn("step-delete","Eliminar",{id:s.id,theme:"danger"})}</div>
-     <div class="actions">${btn("step-parent","Añadir subtarea",{id:s.id,theme:"ghost"})}${btn("step-after","Añadir después",{id:s.id,theme:"ghost"})}
-     ${btn("step-before","Añadir antes",{id:s.id,theme:"ghost"})}</div>`:""),
+    (previous?`<details class="more-actions"><summary>Más acciones</summary><div class="action-grid">
+      ${g.steps.indexOf(s)>0?btn("step-up","Subir",{id:s.id,theme:"ghost"}):""}${g.steps.indexOf(s)<g.steps.length-1?btn("step-down","Bajar",{id:s.id,theme:"ghost"}):""}
+      ${btn("step-before","Añadir antes",{id:s.id,theme:"ghost"})}${btn("step-after","Añadir después",{id:s.id,theme:"ghost"})}
+      ${btn("step-parent","Añadir subtarea",{id:s.id,theme:"ghost"})}${btn("step-delete","Eliminar",{id:s.id,theme:"danger"})}</div></details>`:""),
     async f=>{
       const newStep = {...s,...Object.fromEntries(f),dependencies:f.getAll("dependency")};
       delete newStep.dependency;
@@ -1027,7 +1037,7 @@ function editStep(id, relation = {}) {
       if (!newStep.name) throw Error("Escribí un nombre.");
       if (newStep.link && !httpLink(newStep.link)) throw Error("Usá un enlace https:// o http://.");
       if (newStep.status==="Completado") {
-        if (!newStep.exception?.trim() && newStep.dependencies.some(key=>g.steps.find(x=>x.id===key)?.status!=="Completado")) throw Error("Hay dependencias pendientes. Completalas o indicá el motivo de excepción.");
+        if (!newStep.exception?.trim() && newStep.dependencies.some(key=>g.steps.find(x=>x.id===key)?.status!=="Completado")) throw Error("Hay dependencias pendientes. Completalas o abrí «Depende de» y escribí el motivo.");
         newStep.doneDate ||= today();
       }
       if (await changeGoal(g.id,item=>{
@@ -1231,7 +1241,7 @@ function profile() {
       <div class="actions">${btn("export","Exportar copia cifrada",{theme:"primary"})}${btn("import","Importar copia",{theme:"ghost"})}${btn("export-json","Exportar JSON sin cifrar",{theme:"link"})}</div>
       ${session.payload.previous?btn("restore-previous","Recuperar datos anteriores a la última importación",{theme:"link"}):""}
       ${Object.keys(session.payload.legacyCopies??{}).length?btn("restore-legacy","Recuperar una copia anterior de 2.0",{theme:"link"}):""}`)+
-    panel(`<h2>Instalación</h2><p>Mis Metas 2.4</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
+    panel(`<h2>Instalación</h2><p>Mis Metas 2.4.1</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
       ${btn("check-update","Buscar actualización",{theme:"ghost"})}</div>`);
 }
 function confirmImport(imported, source, recovery=false) {

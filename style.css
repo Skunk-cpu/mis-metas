@@ -569,3 +569,15 @@ body.land-home .bottom { display:none; }
 .unit.done .icon { color:#5cf59b; }
 .course-actions { display:flex; justify-content:flex-end; margin-top:8px; }
 .orb-cat[disabled] { cursor:default; opacity:1; }
+
+/* 2.4.1 · Editor de pasos compacto */
+.form-pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 10px; }
+@media (max-width:330px) { .form-pair { grid-template-columns:1fr; } }
+.dep-box,.more-fields,.more-actions { margin-top:8px; border:1px solid #1f3a55; border-radius:14px; padding:4px 12px; }
+.dep-box > summary,.more-fields > summary,.more-actions > summary { cursor:pointer; padding:9px 0; font-weight:700; font-size:.9rem; }
+.dep-box > summary small { display:block; font-weight:400; color:var(--muted); font-size:.78rem; margin-top:2px; }
+.dep-box .check-label { padding:6px 0; font-size:.88rem; }
+.dep-courses { margin:4px 0 6px; }
+.dep-courses > summary { cursor:pointer; color:#9fd8ff; font-size:.85rem; padding:6px 0; }
+.action-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:4px 0 10px; }
+.action-grid button { min-height:42px; font-size:.86rem; }
