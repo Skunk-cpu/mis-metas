@@ -1,9 +1,9 @@
-import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, generalProgress, events} from "./model.js?r=22d";
-import {icon, avatar} from "./visuals.js?r=22d";
-import * as vault from "./vault.js?r=22d";
-import {planMap, wirePaths, taskState, swipeDirection} from "./process-map.js?r=22d";
-import {money, allocation, available, applyContribution} from "./finances22.js?r=22d";
-import {importPlan} from "./merge22.js?r=22d";
+import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=22e";
+import {icon, avatar} from "./visuals.js?r=22e";
+import * as vault from "./vault.js?r=22e";
+import {planMap, wirePaths, taskState, swipeDirection} from "./process-map.js?r=22e";
+import {money, allocation, available, applyContribution} from "./finances22.js?r=22e";
+import {importPlan} from "./merge22.js?r=22e";
 
 const $ = id => document.getElementById(id);
 const screen = $("screen"), nav = $("nav"), modal = $("modal");
@@ -501,7 +501,7 @@ function goalCollection() {
   return groups.map(c=>`<section class="category-map" style="--hue:${c.color}">
     ${categoryPage?"":`<h2>${icon(c.icon)}${esc(c.name)}</h2>`}
     <div class="category-nodes" data-no-swipe>${items.filter(g=>g.categoryId===c.id).map(g=>{
-      const percent=taskProgress(g)??economicProgress(g);
+      const percent=goalProgress(g);
       return mapNode("goal",g.id,g.name,c.icon,stateText(g.status),g.status,percent===null?"":percent+"% de progreso");
     }).join("")}</div>
   </section>`).join("");
@@ -517,7 +517,7 @@ function processMap(g) {
   const next=g.steps.find(step=>["Pendiente","En curso"].includes(state(step)));
   const counters=new Map();
   for (const step of g.steps) counters.set(state(step),(counters.get(state(step))??0)+1);
-  const progress=taskProgress(g)??economicProgress(g);
+  const progress=goalProgress(g);
   const stepName=id=>layout.index.get(id).name;
   const local=layout.edges.filter(e=>layout.pageById.get(e.from)===pageIndex&&layout.pageById.get(e.to)===pageIndex);
   const cross=layout.edges.filter(e=>{
@@ -696,7 +696,7 @@ async function submitWizard() {
 }
 function detailView(g) {
   const c = cat(g.categoryId), tasks = taskProgress(g), saved = economicProgress(g);
-  const main = tasks ?? saved;
+  const main = goalProgress(g);
   const indexed=new Map(g.steps.map(s=>[s.id,s]));
   const next=g.steps.find(s=>["Pendiente","En curso"].includes(taskState(s,indexed)));
   let content = "";
@@ -726,7 +726,7 @@ function detailView(g) {
   return `<header class="page-head detail-head">
     ${btn("goal-back","",{glyph:"back",aria:"Volver",theme:"icon-btn"})}<h1 style="--hue:${c.color}">${icon(c.icon)}${esc(g.name)}</h1>
     ${btn("goal-menu","•••",{aria:"Acciones de la meta",theme:"icon-btn"})}</header>
-    ${mapVisible?`<p class="map-hint">${esc(g.status)}${g.date?" · "+prettyDate(g.date):""}${g.price?" · "+fmt(g.saved,g.currency)+" de "+fmt(g.price,g.currency):""}</p>`:`<div class="goal-summary"><div class="ring" style="--progress:${main??0}%"><strong>${main===null?"—":main+"%"}</strong><small>${tasks!==null?"Pasos":saved!==null?"Ahorro":"Progreso"}</small></div>
+    ${mapVisible?`<p class="map-hint">${esc(g.status)}${g.date?" · "+prettyDate(g.date):""}${g.price?" · "+fmt(g.saved,g.currency)+" de "+fmt(g.price,g.currency):""}</p>`:`<div class="goal-summary"><div class="ring" style="--progress:${main??0}%"><strong>${main===null?"—":main+"%"}</strong><small>${tasks!==null&&saved!==null?"Pasos y ahorro":tasks!==null?"Pasos":saved!==null?"Ahorro":"Progreso"}</small></div>
     <div class="summary-text">${g.date?`<div>${icon("calendar")}<span>Objetivo · ${prettyDate(g.date)}</span></div>`:""}
       ${g.price?`<div>${icon("coins")}<span>Presupuesto · ${fmt(g.price,g.currency)}</span></div>`:""}
       <div>${icon("clock")}<span>Estado · <b class="status">${esc(g.status)}</b></span></div>

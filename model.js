@@ -155,8 +155,16 @@ export function taskProgress(g) {
   return steps.length ? Math.round(100 * steps.filter(s => s.status === "Completado").length / steps.length) : null;
 }
 export const economicProgress = g => g.price > 0 ? Math.min(100, Math.round(100 * (g.saved || 0) / g.price)) : null;
+// Importes menores de 50 cuentan como cubiertos para el progreso, salvo compras/deseos. No cambia el dinero guardado.
+export const smallAmount = 50;
+export const moneyProgress = g => g.price > 0 && g.price < smallAmount && g.categoryId !== "compras" ? 100 : economicProgress(g);
+export function goalProgress(g) {
+  const tasks = taskProgress(g), money = moneyProgress(g);
+  if (tasks === null) return money;
+  return money === null ? tasks : Math.round((tasks + money) / 2);
+}
 export function generalProgress(goals) {
-  const values = goals.map(g => taskProgress(g) ?? (g.status === "Completado" ? 100 : null)).filter(p => p !== null);
+  const values = goals.map(g => goalProgress(g) ?? (g.status === "Completado" ? 100 : null)).filter(p => p !== null);
   return values.length ? Math.round(values.reduce((a,b) => a + b, 0) / values.length) : null;
 }
 export function events(goals) {
