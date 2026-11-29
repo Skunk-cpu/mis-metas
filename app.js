@@ -1,10 +1,10 @@
-import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=23a";
-import {icon, avatar} from "./visuals.js?r=23a";
-import * as vault from "./vault.js?r=23a";
-import {taskState, swipeDirection, QUEUED} from "./process-map.js?r=23a";
-import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=23a";
-import {money, allocation, available, applyContribution} from "./finances22.js?r=23a";
-import {importPlan} from "./merge22.js?r=23a";
+import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=23b";
+import {icon, avatar} from "./visuals.js?r=23b";
+import * as vault from "./vault.js?r=23b";
+import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=23b";
+import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=23b";
+import {money, allocation, available, applyContribution} from "./finances22.js?r=23b";
+import {importPlan} from "./merge22.js?r=23b";
 
 const $ = id => document.getElementById(id);
 const screen = $("screen"), nav = $("nav"), modal = $("modal");
@@ -510,8 +510,11 @@ function goalCollection() {
   </section>`).join("");
 }
 const mapColumns=()=>Math.round(innerWidth/40);
-let mapPage=0, mapScale=0, mapCollapsed=false, mapObserver, mapDrawing, mapControls=[];
-function processMap(g) {
+let legacyScale=100, mapPage=0, mapScale=0, mapCollapsed=false, mapObserver, mapDrawing, legacyDrawing, mapControls=[];
+// De costado (horizontal y baja altura): mapa circuito a pantalla completa. Vertical: mapa clásico.
+const landscapeQuery=matchMedia("(orientation: landscape) and (max-height: 600px)");
+const landscapeMap=()=>landscapeQuery.matches;
+function circuitMap(g) {
   const model=buildCircuit(g.steps);
   const parts=sections(model);
   const byId=new Map(g.steps.map(s=>[s.id,s]));
@@ -540,38 +543,104 @@ function processMap(g) {
           return btn("map-jump",esc(byId.get(e.from).name+" → "+byId.get(e.to).name),{id:target,theme:"ghost"});
         }).join("")}</details>`:""}</details>`;
     }).join("");
-  return `<section class="process-shell cmap-shell" aria-label="Mapa del proceso">
-    <div class="cmap-hub"><div class="cmap-hex">${icon(cat(g.categoryId).icon)}<strong>${esc(g.name)}</strong><b>${progress===null?"—":progress+"%"}</b></div></div>
-    ${g.steps.length?`<div class="map-tools cmap-tools" data-no-swipe>
-      ${btn("map-center","Ajustar",{theme:"ghost"})}
-      ${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}
-      ${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}
-    </div>${model.plain?'<p class="map-hint">Orden visual de los pasos. Las flechas aparecen al guardar dependencias.</p>':""}`:""}
+  return `<section class="cmap-full" aria-label="Mapa del proceso a pantalla completa">
+    <header class="cmap-top">
+      ${icon(cat(g.categoryId).icon)}<strong>${esc(g.name)}</strong><b>${progress===null?"":progress+"%"}</b>
+      <span class="cmap-top-split">${tasks!==null?`Tareas ${tasks}%`:""}${money!==null?` · Ahorro ${money}%`:""}</span>
+      <div class="cmap-tools" data-no-swipe>${btn("map-center","Ajustar",{theme:"ghost"})}${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}</div>
+    </header>
+    ${model.plain?'<p class="map-hint">Sin dependencias todavía: los pasos se muestran en orden.</p>':""}
     ${canvas}
-    ${progress!==null?`<div class="cmap-progress">
-      <div class="cmap-progress-head"><span>Progreso de la meta</span><b>${progress}%</b></div>
-      <div class="cmap-bar"><i style="width:${progress}%"></i></div>
-      <div class="cmap-split">${tasks!==null?`<span>${icon("list")}Tareas · <b>${tasks}%</b> <small>${doneCount} de ${active.length}</small></span>`:""}
-      ${money!==null?`<span>${icon("coins")}Ahorro · <b>${money}%</b> <small>${fmt(g.saved,g.currency)} de ${fmt(g.price,g.currency)}</small></span>`:""}</div>
-    </div>`:""}
-    ${counters.size?`<div class="map-legend cmap-legend">${legendOrder.filter(s=>counters.has(s)).map(s=>`<span class="${stateClass(s)}">${icon(stateGlyph[stateClass(s)])}${esc(s)} (${counters.get(s)})</span>`).join("")}</div>`:""}
-    ${next?btn("step-edit","Próximo paso · "+esc(next.name),{id:next.id,glyph:"right",theme:"ghost map-next"}):""}
+    <p class="cmap-exit">Girá el teléfono para volver</p>
   </section>`;
+}
+function processMap(g) {
+  return landscapeMap()&&g.steps.length?circuitMap(g):legacyMap(g);
 }
 function mountMap() {
   mapObserver?.disconnect();
   mapControls=[];
+  document.body.classList.toggle("map-full",Boolean(screen.querySelector(".cmap-full")));
+  if (screen.querySelector(".process-board")) mountLegacy();
   if (!mapDrawing || !screen.querySelector(".cmap-view")) return;
   const {model,parts,tone}=mapDrawing;
   const mountView=view=>{
     if (view.dataset.mounted || !view.offsetParent) return;
     view.dataset.mounted="1";
-    const control=mountCircuit(view,model,parts[Number(view.dataset.section)],{tone,getScale:()=>mapScale,setScale:v=>{mapScale=v;}});
+    const control=mountCircuit(view,model,parts[Number(view.dataset.section)],{tone,full:true,getScale:()=>mapScale,setScale:v=>{mapScale=v;}});
     control.section=Number(view.dataset.section);
     mapControls.push(control);
   };
   screen.querySelectorAll(".cmap-view").forEach(mountView);
   screen.querySelectorAll(".cmap-section").forEach(d=>d.addEventListener("toggle",()=>{if (d.open) mountView(d.querySelector(".cmap-view"));}));
+}
+const legacyColors=["done","ready","working","blocked","waiting","cancelled"];
+function legacyMap(g) {
+  const layout=planMap(g.steps,innerWidth>=375?3:2);
+  const pageIndex=Math.min(mapPage,Math.max(0,layout.pages.length-1));
+  const page=layout.pages[pageIndex];
+  const state=step=>taskState(step,layout.index);
+  const next=g.steps.find(step=>["Pendiente","En curso"].includes(state(step)));
+  const counters=new Map();
+  for (const step of g.steps) counters.set(state(step),(counters.get(state(step))??0)+1);
+  const progress=goalProgress(g);
+  const stepName=id=>layout.index.get(id).name;
+  const local=layout.edges.filter(e=>layout.pageById.get(e.from)===pageIndex&&layout.pageById.get(e.to)===pageIndex);
+  const cross=layout.edges.filter(e=>{
+    const from=layout.pageById.get(e.from),to=layout.pageById.get(e.to);
+    return from!==to && (from===pageIndex || to===pageIndex);
+  });
+  legacyDrawing={edges:local,index:layout.index};
+  return `<section class="process-shell process-compact" aria-label="Mapa del proceso">
+    <div class="map-center">${icon(cat(g.categoryId).icon)}<strong>${esc(g.name)}</strong><b>${progress===null?"":progress+"%"}</b></div>
+    ${page?`<div class="map-tools" data-no-swipe>
+      ${layout.pages.length>1?select("map-page","Tramo",layout.pages.map((p,i)=>[i,i+1+" de "+layout.pages.length+" · "+p.kind]),pageIndex):""}
+      ${btn("map-center","Ajustar",{theme:"ghost"})}
+      ${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}
+      ${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}
+      ${layout.pages.length>1?btn("map-collapse",mapCollapsed?"Expandir tramo":"Contraer tramo",{theme:"ghost",pressed:!mapCollapsed}):""}
+    </div>
+    ${layout.edges.length?"":'<p class="map-hint">Orden visual de los pasos. Las flechas aparecen al guardar dependencias.</p>'}
+    ${mapCollapsed?'<p class="map-hint">Tramo contraído.</p>':`<div class="process-scroll" data-no-swipe tabindex="0" aria-label="Mapa desplazable de dependencias">
+      <div class="process-board" style="--cols:${Math.max(1,...page.rows.map(row=>row.length))};width:${legacyScale}%">
+        <svg class="process-edges" aria-hidden="true"><defs>${legacyColors.map(color=>`<marker id="arrow-${color}" markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="map-arrow ${color}" d="M0 0 L8 4 L0 8Z"/></marker>`).join("")}</defs><g class="map-paths"></g></svg>
+        ${page.rows.map((row,rowIndex)=>`<div class="process-row" data-row="${rowIndex}">${row.map(step=>{
+          const caption=step.parentId?"Subtarea de "+stepName(step.parentId):"";
+          return mapNode("step-edit",step.id,step.name,types.find(t=>t[0]===step.type)?.[2]??"list",stateText(state(step)),state(step),caption);
+        }).join("")}</div>`).join("")}
+      </div>
+    </div>`}
+    ${cross.length?`<details class="map-cross"><summary>Conexiones con otros tramos (${cross.length})</summary>
+      ${cross.map(e=>{
+        const other=layout.pageById.get(layout.pageById.get(e.from)===pageIndex?e.to:e.from);
+        return btn("map-jump",esc(stepName(e.from)+" → "+stepName(e.to))+" · Tramo "+(other+1),{id:other,theme:"ghost"});
+      }).join("")}</details>`:""}` : empty("Añadí los pasos que necesitás para conseguir tu meta.")}
+    ${counters.size?`<div class="map-legend">${[...counters].map(([s,count])=>`<span class="${stateClass(s)}">${stateText(s)} (${count})</span>`).join("")}</div>`:""}
+    ${next?btn("step-edit","Próximo paso · "+esc(next.name),{id:next.id,glyph:"right",theme:"ghost map-next"}):""}
+  </section>`;
+}
+function mountLegacy() {
+  const board=screen.querySelector(".process-board");
+  if (!board) return;
+  const {edges,index}=legacyDrawing;
+  const svg=board.querySelector("svg.process-edges");
+  const paint=()=>{
+    const outer=board.getBoundingClientRect();
+    if (!outer.width) return;
+    const nodes=[...board.querySelectorAll(".map-node")];
+    const boxes=new Map(nodes.map(el=>{
+      const rect=el.getBoundingClientRect();
+      return [el.dataset.id,{x:rect.left-outer.left,y:rect.top-outer.top,width:rect.width,height:rect.height,row:Number(el.parentElement.dataset.row)}];
+    }));
+    svg.setAttribute("viewBox",`0 0 ${outer.width} ${outer.height}`);
+    const wires=wirePaths(edges,boxes,outer.width);
+    svg.querySelector(".map-paths").innerHTML=wires.map((d,i)=>{
+      const tone=stateClass(taskState(index.get(edges[i].to),index));
+      return `<path class="map-wire ${tone}" d="${d}" marker-end="url(#arrow-${tone})"/>`;
+    }).join("");
+  };
+  paint();
+  if ("ResizeObserver" in window) {mapObserver=new ResizeObserver(paint);mapObserver.observe(board);}
 }
 function jumpToStep(id) {
   const view=[...screen.querySelectorAll(".cmap-view")].find(v=>v.querySelector(`.cnode[data-id="${CSS.escape(id)}"]`));
@@ -1009,7 +1078,7 @@ function profile() {
       <div class="actions">${btn("export","Exportar copia cifrada",{theme:"primary"})}${btn("import","Importar copia",{theme:"ghost"})}${btn("export-json","Exportar JSON sin cifrar",{theme:"link"})}</div>
       ${session.payload.previous?btn("restore-previous","Recuperar datos anteriores a la última importación",{theme:"link"}):""}
       ${Object.keys(session.payload.legacyCopies??{}).length?btn("restore-legacy","Recuperar una copia anterior de 2.0",{theme:"link"}):""}`)+
-    panel(`<h2>Instalación</h2><p>Mis Metas 2.3</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
+    panel(`<h2>Instalación</h2><p>Mis Metas 2.3.1</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
       ${btn("check-update","Buscar actualización",{theme:"ghost"})}</div>`);
 }
 function confirmImport(imported, source, recovery=false) {
@@ -1164,9 +1233,9 @@ const commands = {
     });
   },
   "detail-tab":id=>{detailTab=id;render();},
-  "map-jump":id=>jumpToStep(id),
-  "map-center":()=>mapControls.forEach(c=>c.fit()),
-  "map-zoom":id=>mapControls.forEach(c=>c.zoomBy(id==="in"?1.2:1/1.2)),
+  "map-jump":id=>{ if (mapControls.length) return jumpToStep(id); mapPage=Number(id);mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0); },
+  "map-center":()=>{ if (mapControls.length) return mapControls.forEach(c=>c.fit()); legacyScale=100;mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0); },
+  "map-zoom":id=>{ if (mapControls.length) return mapControls.forEach(c=>c.zoomBy(id==="in"?1.2:1/1.2)); legacyScale=Math.min(175,Math.max(100,legacyScale+(id==="in"?25:-25)));render(); },
   "map-collapse":()=>{mapCollapsed=!mapCollapsed;render();},
   "step-add":()=>editStep(), "step-edit":id=>editStep(id), "step-check":checkStep,
   "step-parent":id=>{if(discardAllowed(false))editStep(undefined,{parent:id});},
@@ -1321,6 +1390,7 @@ window.addEventListener("resize",()=>{
   lastMapColumns=columns;
   if (session&&goal()&&detailTab==="plan"&&viewMode()==="mapa"&&!overlay) render();
 });
+landscapeQuery.addEventListener("change",()=>{ if (session&&goal()&&detailTab==="plan"&&viewMode()==="mapa"&&!overlay) render(); });
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{});
 history.scrollRestoration="manual";

@@ -11,15 +11,27 @@ export function buildCircuit(steps) {
   const deps = steps.flatMap(s => s.dependencies.filter(d => ids.has(d)).map(from => ({from, to: s.id, kind: "dep"})));
   const subs = steps.filter(s => s.parentId && ids.has(s.parentId) && !s.dependencies.includes(s.parentId))
     .map(s => ({from: s.parentId, to: s.id, kind: "sub"}));
-  let edges = [...deps, ...subs];
-  let rank = ranks(steps, edges);
-  if (!rank) { edges = deps; rank = ranks(steps, edges); }
+  // Solo dependencias reales (las subtareas no dibujan línea) y sin flechas redundantes.
+  const rank = ranks(steps, deps);
   if (!rank) throw Error("El mapa contiene dependencias inválidas.");
+  const edges = reduce(steps, deps);
   const linked = new Set(edges.flatMap(e => [e.from, e.to]));
   const loose = edges.length ? steps.filter(s => !linked.has(s.id)) : [];
   const flow = steps.filter(s => !loose.includes(s));
   const order = new Map(steps.map((s, i) => [s.id, i]));
   return {steps, edges, rank, loose, flow, order, plain: !edges.length};
+}
+
+// Reducción transitiva: si A→B→C existe, la flecha directa A→C sobra visualmente.
+function reduce(steps, edges) {
+  const out = new Map(steps.map(s => [s.id, []]));
+  for (const e of edges) out.get(e.from).push(e.to);
+  const reach = (from, target) => {
+    const seen = new Set(), stack = out.get(from).filter(x => x !== target);
+    while (stack.length) { const x = stack.pop(); if (x === target) return true; if (seen.has(x)) continue; seen.add(x); stack.push(...out.get(x)); }
+    return false;
+  };
+  return edges.filter(e => !reach(e.from, e.to));
 }
 
 function ranks(steps, edges) {
@@ -125,7 +137,7 @@ export function mountCircuit(view, model, section, opts) {
   const svg = board.querySelector("svg"), band = board.querySelector(".cmap-band");
   const nodeEls = new Map([...board.querySelectorAll(".cnode")].map(el => [el.dataset.id, el]));
   const lay = layering(model, section.ids);
-  const width = nodeWidth(view.clientWidth);
+  const width = opts.full ? 116 : nodeWidth(view.clientWidth);
   for (const el of nodeEls.values()) el.style.setProperty("--w", width + "px");
   const size = new Map([...nodeEls].map(([id, el]) => [id, {w: el.offsetWidth, h: el.offsetHeight}]));
   const box = new Map();
@@ -140,6 +152,8 @@ export function mountCircuit(view, model, section, opts) {
       y += h + GAP_X + 10;
     }
     maxW = PAD * 2 + Math.min(cols, list.length) * (width + GAP_X) - GAP_X;
+  } else if (opts.full) {
+    ({maxW, y} = placeHorizontal(lay, size, width, box, band, view));
   } else {
     const heights = lay.layers.map(l => Math.max(24, ...l.filter(n => n.real).map(n => size.get(n.id).h)));
     const tops = [];
@@ -191,12 +205,12 @@ export function mountCircuit(view, model, section, opts) {
   for (const [id, el] of nodeEls) { const b = box.get(id); if (b) { el.style.left = b.x + "px"; el.style.top = b.y + "px"; } }
   board.style.width = natW + "px"; board.style.height = natH + "px";
   svg.setAttribute("viewBox", `0 0 ${natW} ${natH}`); svg.style.width = natW + "px"; svg.style.height = natH + "px";
-  if (!model.plain) svg.querySelector("g").innerHTML = wires(lay, box, model, opts.tone);
+  if (!model.plain) svg.querySelector("g").innerHTML = opts.full ? wiresH(lay, box, opts.tone) : wires(lay, box, model, opts.tone);
   // Zoom
   let zoom = 1;
-  const fitAll = () => Math.max(0.45, Math.min(1, view.clientWidth / natW));
+  const fitAll = () => opts.full ? Math.max(0.4, Math.min(1, view.clientWidth / natW, maxViewH() / natH)) : Math.max(0.45, Math.min(1, view.clientWidth / natW));
   const fitWidth = () => Math.min(1, view.clientWidth / natW);
-  const maxViewH = () => Math.max(300, Math.min(innerHeight * 0.6, 620));
+  const maxViewH = () => opts.full ? Math.max(200, view.closest(".cmap-full").clientHeight - view.offsetTop - 30) : Math.max(300, Math.min(innerHeight * 0.6, 620));
   const apply = (z, focus) => {
     const old = zoom;
     zoom = Math.max(0.3, Math.min(2, z));
@@ -204,7 +218,7 @@ export function mountCircuit(view, model, section, opts) {
     const sx = (view.scrollLeft + fx) / old, sy = (view.scrollTop + fy) / old;
     stage.style.width = natW * zoom + "px"; stage.style.height = natH * zoom + "px";
     board.style.transform = `scale(${zoom})`;
-    view.style.height = Math.min(natH * zoom, maxViewH()) + 2 + "px";
+    view.style.height = (opts.full ? maxViewH() : Math.min(natH * zoom, maxViewH()) + 2) + "px";
     view.scrollLeft = sx * zoom - fx; view.scrollTop = sy * zoom - fy;
     view.dataset.zoom = Math.round(zoom * 100);
   };
@@ -212,10 +226,12 @@ export function mountCircuit(view, model, section, opts) {
     const s = opts.getScale();
     if (s === -1) return fitAll();
     if (s > 0) return s / 100;
+    if (opts.full) return Math.max(0.7, Math.min(1, view.clientWidth / natW, maxViewH() / natH));
     return Math.max(0.7, fitWidth());
   };
   apply(initial());
   view.scrollLeft = Math.max(0, (natW * zoom - view.clientWidth) / 2);
+  view.scrollTop = 0;
   // Pellizco con dos dedos
   let pinch;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -269,9 +285,12 @@ function wires(lay, box, model, tone) {
   for (const c of lay.chains) {
     for (let k = 0; k < c.chain.length - 1; k++) {
       const a = box.get(c.chain[k]);
-      (lanes.get(a.rank) ?? lanes.set(a.rank, []).get(a.rank)).push(c.chain[k] + ">" + c.chain[k + 1]);
+      const key = a.real ? c.chain[k] : c.chain[k] + ">" + c.chain[k + 1];
+      const list = lanes.get(a.rank) ?? lanes.set(a.rank, []).get(a.rank);
+      if (!list.includes(key)) list.push(key);
     }
   }
+  for (const list of lanes.values()) list.sort((p, q) => cxOf(box.get(p.split(">")[0])) - cxOf(box.get(q.split(">")[0])));
   const laneY = (rank, key) => {
     const list = lanes.get(rank);
     const layerBottom = Math.max(...[...box.values()].filter(v => v.rank === rank).map(v => v.y + v.h));
@@ -281,12 +300,12 @@ function wires(lay, box, model, tone) {
   return lay.chains.map(c => {
     const pts = [];
     const first = box.get(c.chain[0]), last = box.get(c.chain.at(-1));
-    const p0 = port(first, outs.get(c.from), c, true);
+    const p0 = port(first, [c], c, true);
     pts.push(p0);
     let x = p0.x;
     for (let k = 0; k < c.chain.length - 1; k++) {
       const a = box.get(c.chain[k]), b = box.get(c.chain[k + 1]);
-      const ly = laneY(a.rank, c.chain[k] + ">" + c.chain[k + 1]);
+      const ly = laneY(a.rank, a.real ? c.chain[k] : c.chain[k] + ">" + c.chain[k + 1]);
       const nx = b.real ? port(b, ins.get(c.to), c, false).x : b.x + b.w / 2;
       pts.push({x, y: ly}, {x: nx, y: ly});
       x = nx;
@@ -311,3 +330,86 @@ function rounded(pts) {
   }
   return d;
 }
+
+// ---------- Horizontal (de costado): las dependencias fluyen de izquierda a derecha ----------
+const GAP_COL = 46, GAP_ROW = 12;
+function placeHorizontal(lay, size, width, box, band, view) {
+  const h = n => n.real ? size.get(n.id).h : DUMMY;
+  const cy = new Map();
+  lay.layers.forEach((layer, r) => {
+    const want = layer.map(n => { const ps = lay.up.get(n.id) ?? []; return ps.length && r ? ps.reduce((t, p) => t + cy.get(p), 0) / ps.length : null; });
+    let y = 0;
+    const placed = layer.map(n => { const c = y + h(n) / 2; y += h(n) + GAP_ROW; return c; });
+    const span = y - GAP_ROW;
+    placed.forEach((c, i) => placed[i] = want[i] ?? c - span / 2);
+    for (let i = 1; i < layer.length; i++) {
+      const min = placed[i - 1] + h(layer[i - 1]) / 2 + GAP_ROW + h(layer[i]) / 2;
+      if (placed[i] < min) placed[i] = min;
+    }
+    const known = want.filter(v => v !== null);
+    const shift = known.length ? known.reduce((a, b) => a + b, 0) / known.length - placed.reduce((a, b) => a + b, 0) / placed.length : 0;
+    layer.forEach((n, i) => cy.set(n.id, placed[i] + (r ? shift * 0.5 : 0)));
+  });
+  let minY = Infinity, maxY = -Infinity;
+  lay.layers.forEach(l => l.forEach(n => { minY = Math.min(minY, cy.get(n.id) - h(n) / 2); maxY = Math.max(maxY, cy.get(n.id) + h(n) / 2); }));
+  const contentH = maxY - minY, off = PAD - minY;
+  lay.layers.forEach((l, r) => l.forEach(n => {
+    const x = PAD + r * (width + GAP_COL);
+    box.set(n.id, {x: n.real ? x : x + width / 2 - DUMMY / 2, y: cy.get(n.id) + off - h(n) / 2, w: n.real ? width : DUMMY, h: h(n), real: n.real, rank: r});
+  }));
+  let maxW = PAD * 2 + lay.layers.length * (width + GAP_COL) - GAP_COL;
+  let y = PAD + contentH + GAP_COL;
+  if (lay.loose.length) {
+    band.hidden = false; band.style.top = (y - 26) + "px";
+    let x = PAD, rowH = 0;
+    const cols = Math.max(1, Math.floor((Math.max(maxW, view.clientWidth) - 2 * PAD + GAP_X) / (width + GAP_X)));
+    lay.loose.forEach((id, i) => {
+      if (i && i % cols === 0) { y += rowH + GAP_ROW; x = PAD; rowH = 0; }
+      box.set(id, {x, y, ...size.get(id)}); x += width + GAP_X; rowH = Math.max(rowH, size.get(id).h);
+    });
+    y += rowH + GAP_COL;
+    maxW = Math.max(maxW, PAD * 2 + Math.min(cols, lay.loose.length) * (width + GAP_X) - GAP_X);
+  }
+  return {maxW: Math.max(maxW, view.clientWidth), y};
+}
+
+function wiresH(lay, box, tone) {
+  const ins = new Map();
+  for (const ch of lay.chains) (ins.get(ch.to) ?? ins.set(ch.to, []).get(ch.to)).push(ch);
+  for (const l of ins.values()) l.sort((a, b) => cyOf(box.get(a.chain.at(-2))) - cyOf(box.get(b.chain.at(-2))));
+  const lanes = new Map();
+  for (const ch of lay.chains) for (let k = 0; k < ch.chain.length - 1; k++) {
+    const a = box.get(ch.chain[k]), key = a.real ? ch.chain[k] : ch.chain[k] + ">" + ch.chain[k + 1];
+    const list = lanes.get(a.rank) ?? lanes.set(a.rank, []).get(a.rank);
+    if (!list.includes(key)) list.push(key);
+  }
+  for (const list of lanes.values()) list.sort((p, q) => cyOf(box.get(p.split(">")[0])) - cyOf(box.get(q.split(">")[0])));
+  const laneX = (rank, key) => {
+    const list = lanes.get(rank), right = Math.max(...[...box.values()].filter(v => v.rank === rank && v.real).map(v => v.x + v.w), 0);
+    const i = list.indexOf(key), n = list.length;
+    return right + 9 + (GAP_COL - 18) * (n === 1 ? 0.5 : i / (n - 1));
+  };
+  const inPort = (b, ch) => {
+    const list = ins.get(ch.to), k = list.indexOf(ch), n = list.length, cap = b.w * CAP;
+    const top = b.y + cap + 6, bottom = b.y + b.h - cap - 6;
+    return {x: b.x, y: n === 1 ? b.y + b.h / 2 : top + (bottom - top) * k / (n - 1)};
+  };
+  return lay.chains.map(ch => {
+    const first = box.get(ch.chain[0]);
+    const pts = [{x: first.x + first.w, y: first.y + first.h / 2}];
+    let y = pts[0].y;
+    for (let k = 0; k < ch.chain.length - 1; k++) {
+      const a = box.get(ch.chain[k]), b = box.get(ch.chain[k + 1]);
+      const lx = laneX(a.rank, a.real ? ch.chain[k] : ch.chain[k] + ">" + ch.chain[k + 1]);
+      const ny = b.real ? inPort(b, ch).y : b.y + b.h / 2;
+      pts.push({x: lx, y}, {x: lx, y: ny});
+      y = ny;
+      if (!b.real) pts.push({x: b.x + b.w + (lx - a.x - a.w) * 0 + 0, y});
+    }
+    const last = box.get(ch.chain.at(-1));
+    pts.push({x: last.x - 1, y});
+    const cls = tone(ch);
+    return `<path class="cmap-wire ${cls}" d="${rounded(pts)}" marker-end="url(#cm-${cls})"/>`;
+  }).join("");
+}
+const cyOf = b => b.y + b.h / 2;
