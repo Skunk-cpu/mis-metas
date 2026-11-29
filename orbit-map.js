@@ -30,7 +30,7 @@ export function orbitLayout(clusters, single) {
   return {placed, ox, oy, w: maxX - minX + 2 * PAD, h: maxY - minY + 2 * PAD};
 }
 
-export function orbitHTML(layout, {center, icon, esc, single}) {
+export function orbitHTML(layout, {center, icon, esc, single, goalAction = "goal", centerAction = "category"}) {
   const {placed, ox, oy, w, h} = layout;
   const lines = [], nodes = [];
   for (const c of placed) {
@@ -41,11 +41,11 @@ export function orbitHTML(layout, {center, icon, esc, single}) {
       const gx = cx + Math.cos(a) * c.r, gy = cy + Math.sin(a) * c.r;
       lines.push(`<line class="orb-link" x1="${cx}" y1="${cy}" x2="${gx}" y2="${gy}" style="--hue:${c.cat.color}"/>`);
       const p = g.progress ?? 0;
-      nodes.push(`<button type="button" class="orb-goal ${g.done ? "done" : ""}" data-do="goal" data-id="${esc(g.goal.id)}"
+      nodes.push(`<button type="button" class="orb-goal ${g.done ? "done" : ""}" data-do="${goalAction}" data-id="${esc(g.goal.id)}"
         style="--hue:${c.cat.color};--p:${p};left:${gx}px;top:${gy}px" aria-label="${esc(g.goal.name + " · " + (g.progress === null ? "sin progreso" : p + "%"))}">
         <span class="orb-bubble"><span>${g.progress === null ? "—" : p + "%"}</span></span><b>${esc(g.goal.name)}</b></button>`);
     });
-    nodes.push(`<button type="button" class="orb-cat" data-do="category" data-id="${esc(c.cat.id)}" style="--hue:${c.cat.color};left:${cx}px;top:${cy}px">
+    nodes.push(`<button type="button" class="orb-cat" ${centerAction ? `data-do="${centerAction}" data-id="${esc(c.cat.id)}"` : "disabled"} style="--hue:${c.cat.color};left:${cx}px;top:${cy}px">
       <svg viewBox="0 0 110 116" aria-hidden="true"><path d="M47 5Q55 0 63 5l37 22q7 4 7 13v36q0 9-7 13l-37 22q-8 5-16 0L10 89q-7-4-7-13V40q0-9 7-13z"/></svg>
       <span>${icon(c.cat.icon)}<b>${esc(c.cat.name)}</b><small>${c.value === null ? "—" : c.value + "%"}</small></span></button>`);
   }

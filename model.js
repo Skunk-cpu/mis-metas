@@ -117,6 +117,7 @@ export function normalize(raw) {
       dates(s,["date","doneDate","requested","followup"]);
       if (!string(s.name) || !s.name.trim() || !states.includes(s.status) || !types.some(([t]) => t === s.type) ||
           !Array.isArray(s.dependencies) || s.dependencies.some(d => !string(d))) throw Error("Un paso tiene datos inválidos.");
+      if (s.course != null) validCourse(s.course);
     }
     if (cyclic(steps)) throw Error("La copia contiene dependencias circulares.");
     if (cyclic(steps.map(s=>({...s,dependencies:s.parentId?[s.parentId]:[]})))) {
@@ -175,4 +176,28 @@ export function events(goals) {
       {goal:g.id, step:s.id, name:"Seguimiento · " + s.name, date:s.followup, icon:"clock"}
     ])
   ]).filter(e => /^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b) => a.date.localeCompare(b.date));
+}
+
+// ---------- Formación (2.4): cursos guardados dentro de sus pasos ----------
+function validCourse(c) {
+  const bad = () => { throw Error("Un curso tiene datos inválidos."); };
+  if (typeof c !== "object" || Array.isArray(c)) bad();
+  if (c.total != null && !(Number.isInteger(c.total) && c.total > 0 && c.total < 10000)) bad();
+  if (!Array.isArray(c.modules) || c.modules.length > 300) bad();
+  for (const mod of c.modules) {
+    if (typeof mod?.id !== "string" || typeof mod.name !== "string" || !Array.isArray(mod.units)) bad();
+    for (const u of mod.units) {
+      if (typeof u?.id !== "string" || typeof u.code !== "string" || !u.code.trim() || typeof u.done !== "boolean") bad();
+      if (u.name != null && typeof u.name !== "string") bad();
+      if (u.doneDate != null && u.doneDate !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(u.doneDate)) bad();
+    }
+  }
+}
+export const isCourse = s => Boolean(s.course) || (s.type === "study" && /^(curso|microsoft learn)\s*:/i.test(s.name));
+export function courseStats(s) {
+  const units = (s.course?.modules ?? []).flatMap(mod => mod.units.map(u => ({...u, module: mod.name})));
+  const done = units.filter(u => u.done);
+  const total = s.course?.total ?? null;
+  const percent = s.status === "Completado" ? 100 : total ? Math.min(100, Math.round(100 * done.length / total)) : null;
+  return {units: units.length, done: done.length, total, percent, last: done.at(-1) ?? null};
 }

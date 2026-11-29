@@ -543,3 +543,29 @@ body.land-home .bottom { display:none; }
 .money-bar i { display:block; width:var(--p); height:100%; border-radius:inherit; background:linear-gradient(90deg,#ffb447,#ffd36e); box-shadow:0 0 8px #ffb44788; }
 .money-scale { position:relative; display:flex; justify-content:space-between; font-size:.74rem; color:var(--muted); min-height:1.2em; }
 .money-scale b { position:absolute; left:clamp(16%,var(--p),84%); transform:translateX(-50%); color:#ffe1a0; white-space:nowrap; }
+
+/* 2.4 · Formación */
+.mini-ring.course { background:conic-gradient(#5cf59b,#26ffe7 var(--p),#25384c var(--p)); }
+.mini-ring.big { width:52px; height:52px; }
+.mini-ring.big b { width:42px; height:42px; font-size:.8rem; }
+.training { display:flex; flex-direction:column; gap:10px; margin-top:6px; }
+.training-head { margin:2px 2px 0; color:var(--muted); font-size:.85rem; }
+.course-card { padding:11px 12px; border:1px solid #1f4a63; border-radius:16px; background:linear-gradient(130deg,#071a2c,#111633); }
+.course-card.done { border-color:#2f8f62; }
+.course-card.working { border-color:#6a49b8; }
+.course-top { display:flex; align-items:center; gap:10px; }
+.course-top .grow { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.course-top b { overflow-wrap:anywhere; }
+.course-top small { color:var(--muted); font-size:.78rem; display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; }
+.course-notes { margin:7px 0 0; font-size:.8rem; color:#b8c7da; white-space:pre-wrap; }
+.course-mods { margin-top:8px; }
+.course-mods summary { cursor:pointer; font-size:.84rem; color:#cfe3f7; }
+.course-mod { margin-top:7px; }
+.course-mod > b { font-size:.82rem; }
+.units { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
+.unit { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px; border:1px solid #2a4560; background:#0a1628; color:#cfe0f2; font-size:.78rem; }
+.unit .icon { width:14px; height:14px; color:#7f92ad; }
+.unit.done { border-color:#2f8f62; color:#c9f7dc; }
+.unit.done .icon { color:#5cf59b; }
+.course-actions { display:flex; justify-content:flex-end; margin-top:8px; }
+.orb-cat[disabled] { cursor:default; opacity:1; }

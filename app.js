@@ -1,11 +1,11 @@
-import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=23c";
-import {icon, avatar} from "./visuals.js?r=23c";
-import * as vault from "./vault.js?r=23c";
-import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=23c";
-import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=23c";
-import {orbitLayout, orbitHTML, attachZoom} from "./orbit-map.js?r=23c";
-import {money, allocation, available, applyContribution} from "./finances22.js?r=23c";
-import {importPlan} from "./merge22.js?r=23c";
+import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events, isCourse, courseStats} from "./model.js?r=24a";
+import {icon, avatar} from "./visuals.js?r=24a";
+import * as vault from "./vault.js?r=24a";
+import {planMap, wirePaths, taskState, swipeDirection, QUEUED} from "./process-map.js?r=24a";
+import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=24a";
+import {orbitLayout, orbitHTML, attachZoom} from "./orbit-map.js?r=24a";
+import {money, allocation, available, applyContribution} from "./finances22.js?r=24a";
+import {importPlan} from "./merge22.js?r=24a";
 
 const $ = id => document.getElementById(id);
 const screen = $("screen"), nav = $("nav"), modal = $("modal");
@@ -559,7 +559,12 @@ function circuitMap(g) {
     <p class="cmap-exit">Girá el teléfono para volver</p>
   </section>`;
 }
+function taskView(g) {
+  const tasks=g.steps.filter(s=>!isCourse(s)), ids=new Set(tasks.map(s=>s.id));
+  return {...g,steps:tasks.map(s=>({...s,dependencies:s.dependencies.filter(d=>ids.has(d)),parentId:ids.has(s.parentId)?s.parentId:""}))};
+}
 function processMap(g) {
+  g=taskView(g);
   return landscapeMap()&&g.steps.length?circuitMap(g):legacyMap(g);
 }
 function mountMap() {
@@ -650,6 +655,112 @@ function mountLegacy() {
   paint();
   if ("ResizeObserver" in window) {mapObserver=new ResizeObserver(paint);mapObserver.observe(board);}
 }
+// ---------- Formación ----------
+function courseInfo(st) {
+  if (st.total) return `${st.done} de ${st.total} unidades`;
+  if (st.last) return `Último apartado: ${st.last.code}${st.last.name?" "+st.last.name:""} · ${st.done} ${st.done===1?"unidad registrada":"unidades registradas"}`;
+  return st.units?`${st.units} apartados cargados, ninguno completado`:"Sin apartados registrados";
+}
+function trainingView(g) {
+  const courses=g.steps.filter(isCourse);
+  const done=courses.filter(s=>s.status==="Completado").length, doing=courses.filter(s=>s.status==="En curso").length;
+  return `<section class="training">
+    <p class="training-head">${courses.length} cursos · ${done} completados · ${doing} en curso</p>
+    ${courses.map(c=>{
+      const st=courseStats(c), mods=c.course?.modules??[];
+      return `<article class="course-card ${stateClass(c.status)}">
+        <div class="course-top">
+          <span class="mini-ring big" style="--p:${st.percent??0}%"><b>${st.percent===null?"—":st.percent+"%"}</b></span>
+          <div class="grow"><b>${esc(c.name.replace(/^curso\s*:\s*/i,""))}</b><small><span class="status">${esc(c.status)}</span> ${esc(courseInfo(st))}</small></div>
+          ${btn("course-edit","",{glyph:"settings",id:c.id,aria:"Editar curso",theme:"icon-btn"})}
+        </div>
+        ${c.notes?`<p class="course-notes">${esc(c.notes)}</p>`:""}
+        <details class="course-mods" ${mods.length?"":"hidden"}><summary>Módulos y apartados (${st.units})</summary>
+          ${mods.map(mod=>`<div class="course-mod"><b>${esc(mod.name)}</b><div class="units">${mod.units.map(u=>
+            `<button type="button" class="unit ${u.done?"done":""}" data-do="unit-edit" data-id="${esc(c.id+"|"+mod.id+"|"+u.id)}">${u.done?icon("check"):icon("ring")}<span>${esc(u.code)}${u.name?" · "+esc(u.name):""}</span></button>`).join("")}</div></div>`).join("")}
+        </details>
+        <div class="course-actions">${btn("unit-add","Registrar apartado",{glyph:"plus",id:c.id,theme:"ghost"})}</div>
+      </article>`;
+    }).join("")}
+    <div class="center">${btn("course-add","Añadir curso",{glyph:"plus",theme:"primary large"})}</div>
+    <p class="map-hint">Los cursos no aparecen en el mapa de tareas, pero siguen guardados como pasos de esta meta.</p>
+  </section>`;
+}
+function trainingOrbit(g) {
+  const courses=g.steps.filter(isCourse);
+  const done=courses.filter(s=>s.status==="Completado").length;
+  const center={id:"",name:"Formación",icon:"study",color:cat(g.categoryId).color};
+  orbitDrawing=orbitLayout([{cat:center,value:courses.length?Math.round(100*done/courses.length):null,goals:courses.map(c=>{const st=courseStats(c);return {goal:{id:c.id,name:c.name.replace(/^curso\s*:\s*/i,"")},progress:st.percent,done:c.status==="Completado"};})}],true);
+  return `<section class="cmap-full orbit-full" aria-label="Cursos a pantalla completa">
+    <header class="cmap-top">${icon("study")}<strong>Formación · ${esc(g.name)}</strong><span class="cmap-top-split">${done} de ${courses.length} cursos completados</span>
+      <div class="cmap-tools" data-no-swipe>${btn("map-center","Ajustar",{theme:"ghost"})}${btn("map-zoom","−",{id:"out",aria:"Alejar",theme:"ghost"})}${btn("map-zoom","+",{id:"in",aria:"Ampliar",theme:"ghost"})}</div></header>
+    ${orbitHTML(orbitDrawing,{icon,esc,single:true,goalAction:"course-edit",centerAction:""})}
+    <p class="cmap-exit">Tocá un curso para registrar su avance · Girá el teléfono para volver</p>
+  </section>`;
+}
+function editCourse(id) {
+  const g=goal(), c=g.steps.find(s=>s.id===id);
+  formDialog("Curso · "+c.name.replace(/^curso\s*:\s*/i,""),select("status","Estado",options(states),c.status)+
+    input("total","Total de unidades del curso (opcional)",c.course?.total??"",'type="number" min="1" max="9999" inputmode="numeric" placeholder="Si no lo sabés, dejalo vacío"')+
+    area("notes","Notas",c.notes??"")+`<p class="map-hint">El porcentaje solo se calcula si cargás el total de unidades. Si marcás «Completado», el curso cuenta como 100 %.</p>`,async f=>{
+      const total=f.get("total")?Number(f.get("total")):null;
+      if (total!==null && !(Number.isInteger(total)&&total>0)) throw Error("El total de unidades tiene que ser un número entero.");
+      const status=f.get("status");
+      if (await save(next=>{
+        const step=next.goals.find(x=>x.id===g.id).steps.find(x=>x.id===id);
+        step.course={modules:[],...step.course,total};
+        step.notes=f.get("notes").trim();
+        if (status==="Completado"&&step.status!=="Completado") step.doneDate=step.doneDate||today();
+        step.status=status;
+      })) closeAndRender();
+    });
+}
+function addUnit(id) {
+  const g=goal(), c=g.steps.find(s=>s.id===id), mods=c.course?.modules??[];
+  formDialog("Registrar apartado",(mods.length?select("module","Módulo",[...mods.map(m=>[m.id,m.name]),["__new","Nuevo módulo…"]],mods.at(-1).id):"")+
+    input("moduleName",mods.length?"Nombre del nuevo módulo (si elegiste «Nuevo módulo»)":"Módulo","",mods.length?'placeholder="Ej.: Módulo 2"':'required placeholder="Ej.: Módulo 1"')+
+    input("code","Apartado",""," required placeholder=\"Ej.: 1.2.0\" maxlength=\"20\"")+input("name","Título (opcional)","",'maxlength="120"')+
+    `<label class="check-label"><input name="done" type="checkbox" checked>Completado</label>`+input("date","Fecha",today(),'type="date"'),async f=>{
+      const code=f.get("code").trim();
+      if (!code) throw Error("Escribí el número del apartado.");
+      const pick=f.get("module")??"__new", newName=f.get("moduleName").trim();
+      if (pick==="__new"&&!newName) throw Error("Escribí el nombre del módulo.");
+      if (await save(next=>{
+        const step=next.goals.find(x=>x.id===g.id).steps.find(x=>x.id===id);
+        step.course={total:null,modules:[],...step.course};
+        let mod=step.course.modules.find(m=>m.id===pick);
+        if (!mod) { mod={id:uid(),name:newName,units:[]}; step.course.modules.push(mod); }
+        const done=f.has("done");
+        mod.units.push({id:uid(),code,name:f.get("name").trim(),done,doneDate:done?f.get("date"):""});
+        if (done&&step.status==="Pendiente") step.status="En curso";
+      })) closeAndRender();
+    });
+}
+function editUnit(key) {
+  const [sid,mid,uidv]=key.split("|"), g=goal(), c=g.steps.find(s=>s.id===sid);
+  const mod=c.course.modules.find(m=>m.id===mid), u=mod.units.find(x=>x.id===uidv);
+  formDialog("Apartado "+u.code,input("code","Apartado",u.code,'required maxlength="20"')+input("name","Título (opcional)",u.name??"",'maxlength="120"')+
+    `<label class="check-label"><input name="done" type="checkbox" ${u.done?"checked":""}>Completado</label>`+input("date","Fecha",u.doneDate||today(),'type="date"')+
+    `<label class="check-label"><input name="remove" type="checkbox">Eliminar este apartado (si lo cargaste por error)</label>`,async f=>{
+      if (!f.has("remove")&&!f.get("code").trim()) throw Error("Escribí el número del apartado.");
+      if (await save(next=>{
+        const m2=next.goals.find(x=>x.id===g.id).steps.find(x=>x.id===sid).course.modules.find(m=>m.id===mid);
+        if (f.has("remove")) m2.units=m2.units.filter(x=>x.id!==uidv);
+        else Object.assign(m2.units.find(x=>x.id===uidv),{code:f.get("code").trim(),name:f.get("name").trim(),done:f.has("done"),doneDate:f.has("done")?f.get("date"):""});
+      })) closeAndRender();
+    });
+}
+function addCourse() {
+  const g=goal();
+  formDialog("Añadir curso",input("name","Nombre del curso","",'required maxlength="120" placeholder="Ej.: Networking Essentials"')+
+    input("total","Total de unidades (opcional)","",'type="number" min="1" max="9999" inputmode="numeric"'),async f=>{
+      const name=f.get("name").trim(); if (!name) throw Error("Escribí el nombre del curso.");
+      const total=f.get("total")?Number(f.get("total")):null;
+      if (await save(next=>{
+        next.goals.find(x=>x.id===g.id).steps.push({id:uid(),name:"Curso: "+name,type:"study",status:"Pendiente",priority:g.priority||"Media",dependencies:[],parentId:"",course:{total,modules:[]}});
+      })) closeAndRender();
+    });
+}
 function jumpToStep(id) {
   const view=[...screen.querySelectorAll(".cmap-view")].find(v=>v.querySelector(`.cnode[data-id="${CSS.escape(id)}"]`));
   if (!view) return;
@@ -662,6 +773,7 @@ function jumpToStep(id) {
   });
 }
 function stepList(g) {
+  g=taskView(g);
   const byId=new Map(g.steps.map(s=>[s.id,s]));
   const query=stepQuery.trim().toLocaleLowerCase("es");
   const items=g.steps.filter(s=>(!stepFilter||taskState(s,byId)===stepFilter)&&
@@ -804,8 +916,11 @@ function detailView(g) {
   const c = cat(g.categoryId), tasks = taskProgress(g), saved = economicProgress(g);
   const main = goalProgress(g);
   const activeSteps=g.steps.filter(s=>s.status!=="Cancelado");
+  const taskSteps=activeSteps.filter(s=>!isCourse(s)), courses=activeSteps.filter(isCourse);
+  const taskDone=taskSteps.filter(s=>s.status==="Completado").length, taskPct=taskSteps.length?Math.round(100*taskDone/taskSteps.length):0;
+  const coursesDone=courses.filter(s=>s.status==="Completado").length, coursePct=courses.length?Math.round(100*coursesDone/courses.length):0;
   const indexed=new Map(g.steps.map(s=>[s.id,s]));
-  const next=g.steps.find(s=>["Pendiente","En curso"].includes(taskState(s,indexed)));
+  const next=g.steps.find(s=>!isCourse(s)&&["Pendiente","En curso"].includes(taskState(s,indexed)));
   let content = "";
   if (detailTab==="plan") {
     content=mapSwitch()+(viewMode()==="mapa"?processMap(g):`
@@ -815,6 +930,7 @@ function detailView(g) {
       </div><div class="steps" id="step-list">${stepList(g)}</div>`)+
       `<div class="center">${btn("step-add","Añadir paso",{glyph:"plus",theme:"primary large"})}</div>`;
   }
+  if (detailTab==="training") content = landscapeMap()?trainingOrbit(g):trainingView(g);
   if (detailTab==="details") content = panel(`${photo(g.photo)}<p>${esc(g.description || "Sin descripción")}</p>
     <dl><dt>Categoría</dt><dd>${esc(c.name)}${g.category&&g.category!==c.name?` · ${esc(g.category)}`:""}</dd><dt>Prioridad</dt><dd>${esc(g.priority)}</dd>
     ${g.price?`<dt>Ahorro</dt><dd>${fmt(g.saved,g.currency)} de ${fmt(g.price,g.currency)}</dd><dt>Estimación</dt><dd>${monthText(g)}</dd>`:""}
@@ -833,11 +949,12 @@ function detailView(g) {
   return `<header class="page-head detail-head">
     ${btn("goal-back","",{glyph:"back",aria:"Volver",theme:"icon-btn"})}<h1 style="--hue:${c.color}">${icon(c.icon)}${esc(g.name)}</h1>
     ${btn("goal-menu","•••",{aria:"Acciones de la meta",theme:"icon-btn"})}</header>
-    ${mapVisible?`<p class="map-hint">${esc(g.status)}${g.date?" · "+prettyDate(g.date):""}${g.price?" · "+fmt(g.saved,g.currency)+" de "+fmt(g.price,g.currency):""}</p>`:`<div class="goal-summary"><div class="ring" style="--progress:${main??0}%"><strong>${main===null?"—":main+"%"}</strong><small>Progreso</small></div>
+    ${`<div class="goal-summary"><div class="ring" style="--progress:${main??0}%"><strong>${main===null?"—":main+"%"}</strong><small>Progreso</small></div>
     <div class="summary-text">
       <div>${icon("clock")}<span>Estado · <b class="status">${esc(g.status)}</b></span></div>
       ${g.date?`<div>${icon("calendar")}<span>Objetivo · ${prettyDate(g.date)}</span></div>`:""}
-      ${tasks!==null?`<div class="task-mini"><span class="mini-ring" style="--p:${tasks}%"><b>${tasks}%</b></span><span>Tareas · ${activeSteps.filter(s=>s.status==="Completado").length} de ${activeSteps.length}</span></div>`:""}
+      ${taskSteps.length?`<div class="task-mini"><span class="mini-ring" style="--p:${taskPct}%"><b>${taskPct}%</b></span><span>Tareas · ${taskDone} de ${taskSteps.length}</span></div>`:""}
+      ${courses.length?`<div class="task-mini"><span class="mini-ring course" style="--p:${coursePct}%"><b>${coursesDone}/${courses.length}</b></span><span>Cursos completados</span></div>`:""}
       ${next?`<small>Próximo · ${esc(next.name)}</small>`:""}
     </div></div>
     ${g.price?`<div class="money-track" style="--p:${Math.min(100,saved??0)}%">
@@ -846,7 +963,7 @@ function detailView(g) {
       <div class="money-scale"><span>${fmt(0,g.currency)}</span>${num(g.saved)>0&&num(g.saved)<g.price?`<b>${fmt(g.saved,g.currency)}</b>`:""}<span>${fmt(g.price,g.currency)}</span></div>
     </div>`:""}`}
     ${savingActions}
-    ${buttons("detail-tab",[["plan","Plan y pasos"],["details","Detalles"],["expenses","Gastos"],["notes","Notas"]],detailTab)}
+    ${buttons("detail-tab",[["plan","Plan y pasos"],...(courses.length?[["training","Formación"]]:[]),["details","Detalles"],["expenses","Gastos"],["notes","Notas"]],detailTab)}
     ${content}`;
 }
 function changeGoal(id, update) {
@@ -1114,7 +1231,7 @@ function profile() {
       <div class="actions">${btn("export","Exportar copia cifrada",{theme:"primary"})}${btn("import","Importar copia",{theme:"ghost"})}${btn("export-json","Exportar JSON sin cifrar",{theme:"link"})}</div>
       ${session.payload.previous?btn("restore-previous","Recuperar datos anteriores a la última importación",{theme:"link"}):""}
       ${Object.keys(session.payload.legacyCopies??{}).length?btn("restore-legacy","Recuperar una copia anterior de 2.0",{theme:"link"}):""}`)+
-    panel(`<h2>Instalación</h2><p>Mis Metas 2.3.2</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
+    panel(`<h2>Instalación</h2><p>Mis Metas 2.4</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
       ${btn("check-update","Buscar actualización",{theme:"ghost"})}</div>`);
 }
 function confirmImport(imported, source, recovery=false) {
@@ -1270,6 +1387,7 @@ const commands = {
   },
   "detail-tab":id=>{detailTab=id;render();},
   "map-jump":id=>{ if (mapControls.length) return jumpToStep(id); mapPage=Number(id);mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0); },
+  "course-edit":id=>editCourse(id), "unit-add":id=>addUnit(id), "unit-edit":key=>editUnit(key), "course-add":()=>addCourse(),
   "map-dir":()=>{ try { localStorage.setItem("mis-metas-direccion-mapa",mapDirection()==="h"?"v":"h"); } catch {} mapScale=0; render(); },
   "map-center":()=>{ if (mapControls.length) return mapControls.forEach(c=>c.fit()); legacyScale=100;mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0); },
   "map-zoom":id=>{ if (mapControls.length) return mapControls.forEach(c=>c.zoomBy(id==="in"?1.2:1/1.2)); legacyScale=Math.min(175,Math.max(100,legacyScale+(id==="in"?25:-25)));render(); },
