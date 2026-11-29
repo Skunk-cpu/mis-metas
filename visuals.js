@@ -17,7 +17,8 @@ const paths = {
   trend:'<path d="M2 21h20M4 17v-5m5 5v-7m5 7V7m5 10V4M2 10l6-5 4 2 8-5m-5 0h5v5"/>',
   left:'<path d="m14 5-7 7 7 7"/>', right:'<path d="m9 5 7 7-7 7"/>',
   back:'<path d="m10 5-7 7 7 7M3 12h18"/>', plus:'<path d="M12 4v16M4 12h16"/>',
-  check:'<path d="m4 12 5 5L20 6"/>', filter:'<path d="M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-6 0v6"/>'
+  check:'<path d="m4 12 5 5L20 6"/>', lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  hourglass:'<path d="M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10"/>', ring:'<circle cx="12" cy="12" r="8"/>', half:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>', cross:'<path d="m6 6 12 12M18 6 6 18"/>', filter:'<path d="M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-6 0v6"/>'
 };
 export function icon(name) {
   return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(Object.hasOwn(paths,name) ? paths[name] : paths.target)+'</svg>';

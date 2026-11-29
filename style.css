@@ -387,3 +387,79 @@ main:has(.process-scroll) { touch-action:auto; }
 @keyframes splash-spin { to { transform: rotate(360deg); } }
 @keyframes splash-fallback { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .splash-spinner { animation-duration: 2.4s; } }
+
+/* Mapa «Circuito inteligente» (2.3) */
+.cmap-shell { padding:10px; background:radial-gradient(ellipse at 10% 18%,#0aa58a33,transparent 45%),radial-gradient(ellipse at 92% 30%,#7b3ad73a,transparent 50%),linear-gradient(170deg,#071a2c,#06101f 70%); }
+.cmap-hub { display:flex; justify-content:center; margin:4px 0 10px; filter:drop-shadow(0 0 10px #29d9ff88); }
+.cmap-hex {
+  --c:#5fe8ff; position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; text-align:center;
+  width:min(100%,250px); min-height:96px; padding:16px 26px; overflow-wrap:anywhere;
+}
+.cmap-hex::before,.cmap-hex::after { content:""; position:absolute; inset:0; z-index:-1; clip-path:polygon(14% 0,86% 0,100% 50%,86% 100%,14% 100%,0 50%); }
+.cmap-hex::before { background:linear-gradient(120deg,#5fe8ff,#b26dff); }
+.cmap-hex::after { inset:2.5px; background:linear-gradient(150deg,#0e3550,#17204a 60%,#2d1f55); }
+.cmap-hex .icon { width:20px; height:20px; color:var(--c); }
+.cmap-hex strong { font-size:1rem; line-height:1.15; }
+.cmap-hex b { color:var(--c); font-size:1.15rem; }
+.cmap-tools { margin-bottom:8px; }
+.cmap-tools button { min-width:46px; }
+.cmap-view.process-scroll {
+  position:relative; max-height:none; min-height:0; overflow:auto; touch-action:pan-x pan-y; overscroll-behavior:contain;
+  border:1px solid #1f4a63; border-radius:14px; scrollbar-width:thin;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 90' preserveAspectRatio='none'%3E%3Cpath d='M0 90V62l40-22 30 14 45-38 40 30 30-18 55 40 40-26 45 20 35-28 40 30v26z' fill='%230b1b30'/%3E%3Cpath d='M0 90V74l60-18 50 16 60-30 50 26 70-22 50 18 60-14v40z' fill='%23081424'/%3E%3C/svg%3E") bottom/100% 70px no-repeat,
+    radial-gradient(ellipse at 20% 0,#1fe4b02a,transparent 55%),radial-gradient(ellipse at 85% 5%,#8d4dff26,transparent 55%),#040d1b;
+}
+.cmap-stage { position:relative; }
+.cmap-board { position:absolute; left:0; top:0; transform-origin:0 0; }
+.cmap-wires { position:absolute; left:0; top:0; overflow:visible; pointer-events:none; }
+.cmap-wire { fill:none; stroke:var(--state); stroke-width:2.2px; stroke-linejoin:round; filter:drop-shadow(0 0 3px var(--state)); }
+.cmap-wire.sub { stroke-dasharray:5 5; stroke-width:1.6px; opacity:.8; }
+.cmap-tip { fill:var(--state); }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span) { --state:#4fe3ff; }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span).done { --state:#5cf59b; }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span).working { --state:#c98bff; }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span).queued { --state:#8ea3c4; }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span).blocked { --state:#ff9a4d; }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span).waiting { --state:#ffd36e; }
+:is(.cnode,.cmap-wire,.cmap-tip,.cmap-legend span).cancelled { --state:#ff8f8f; }
+.cnode {
+  --cap:calc(var(--w,120px) * .2);
+  position:absolute; left:0; top:0; width:var(--w,120px); min-height:calc(var(--w,120px) * .9);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; isolation:isolate;
+  padding:calc(var(--cap) + 4px) 9px calc(var(--cap) + 4px); border:0; border-radius:0; background:transparent; text-align:center;
+  filter:drop-shadow(0 0 5px color-mix(in srgb,var(--state) 55%,transparent)); z-index:1;
+}
+.cnode::before,.cnode::after { content:""; position:absolute; inset:0; z-index:-1;
+  clip-path:polygon(50% 0,100% var(--cap),100% calc(100% - var(--cap)),50% 100%,0 calc(100% - var(--cap)),0 var(--cap)); }
+.cnode::before { background:var(--state); }
+.cnode::after { inset:2px; background:linear-gradient(160deg,#0c2a40,#0a1628 70%); }
+.cnode.queued::after { background:linear-gradient(160deg,#111e33,#0b1424 70%); }
+.cnode:focus-visible::after,.cnode:hover::after { background:#173a55; }
+.cnode > .icon { width:17px; height:17px; color:var(--state); flex:none; }
+.cnode b { font-size:12.5px; line-height:1.2; overflow-wrap:anywhere; hyphens:auto; }
+.cnode.queued b { color:#c9d4e6; }
+.cnum {
+  position:absolute; top:calc(var(--cap) * .5 - 11px); left:calc(25% - 11px); width:22px; height:22px; border-radius:50%;
+  display:grid; place-items:center; font-size:11px; font-weight:800; color:#fff; background:#0a1628; border:1.5px solid var(--state);
+}
+.cstate { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; color:var(--state); flex:none; }
+.cnode.done .cstate { background:var(--state); color:#03210f; }
+.cstate .icon { width:15px; height:15px; stroke-width:2.6; }
+.cnode-pulse { animation:cnode-pulse 1.4s ease 2; }
+@keyframes cnode-pulse { 50% { filter:drop-shadow(0 0 16px var(--state)) brightness(1.35); } }
+.cmap-band { position:absolute; left:0; right:0; margin:0; text-align:center; font-size:.75rem; color:#9fb3cc; letter-spacing:.02em; }
+.cmap-section { margin-top:8px; border:1px solid #25445c; border-radius:14px; padding:6px 8px; }
+.cmap-section > summary { cursor:pointer; padding:6px 2px; font-weight:700; font-size:.9rem; }
+.cmap-progress { margin-top:10px; padding:11px 13px; border:1.5px solid #3fd7f2; border-radius:16px; background:linear-gradient(120deg,#08223a,#1a1238); box-shadow:0 0 12px #2fc6ff33; }
+.cmap-progress-head { display:flex; justify-content:space-between; align-items:baseline; font-weight:700; }
+.cmap-progress-head b { font-size:1.3rem; background:var(--glow); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.cmap-bar { height:8px; margin:7px 0 8px; border-radius:9px; background:#1d2c45; overflow:hidden; }
+.cmap-bar i { display:block; height:100%; border-radius:inherit; background:var(--glow); }
+.cmap-split { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.84rem; color:#d5e0ef; }
+.cmap-split span { display:inline-flex; align-items:center; gap:5px; }
+.cmap-split .icon { width:16px; height:16px; color:var(--cyan); }
+.cmap-split small { color:var(--muted); }
+.cmap-legend { gap:6px; }
+.cmap-legend span { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border:1px solid color-mix(in srgb,var(--state) 45%,transparent); border-radius:999px; background:#0a1628; color:var(--state); }
+.cmap-legend .icon { width:14px; height:14px; }

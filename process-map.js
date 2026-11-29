@@ -1,6 +1,9 @@
+export const QUEUED = "Espera paso previo";
+// Estado mostrado: «Bloqueado» solo si el usuario lo marcó (impedimento real).
+// Un paso Pendiente con dependencias sin completar pasa a «Espera paso previo».
 export function taskState(step,byId) {
-  if (step.status==="Completado" || step.status==="Cancelado") return step.status;
-  return step.dependencies.some(id=>byId.get(id)?.status!=="Completado") ? "Bloqueado" : step.status;
+  if (step.status!=="Pendiente") return step.status;
+  return step.dependencies.some(id=>byId.get(id)?.status!=="Completado") ? QUEUED : step.status;
 }
 
 export function planMap(steps, columns) {

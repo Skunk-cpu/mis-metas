@@ -1,9 +1,10 @@
-import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=22e";
-import {icon, avatar} from "./visuals.js?r=22e";
-import * as vault from "./vault.js?r=22e";
-import {planMap, wirePaths, taskState, swipeDirection} from "./process-map.js?r=22e";
-import {money, allocation, available, applyContribution} from "./finances22.js?r=22e";
-import {importPlan} from "./merge22.js?r=22e";
+import {KEY, LEGACY, blank, normalize, currencyValid, uid, today, states, types, taskProgress, economicProgress, goalProgress, generalProgress, events} from "./model.js?r=23a";
+import {icon, avatar} from "./visuals.js?r=23a";
+import * as vault from "./vault.js?r=23a";
+import {taskState, swipeDirection, QUEUED} from "./process-map.js?r=23a";
+import {buildCircuit, sections, circuitHTML, mountCircuit} from "./circuit-map.js?r=23a";
+import {money, allocation, available, applyContribution} from "./finances22.js?r=23a";
+import {importPlan} from "./merge22.js?r=23a";
 
 const $ = id => document.getElementById(id);
 const screen = $("screen"), nav = $("nav"), modal = $("modal");
@@ -196,7 +197,7 @@ function enterCategory(id) {
 function openGoal(id, step) {
   if (!data.goals.some(g=>g.id===id)) return;
   if (goalId!==id || drafts?.open) advance(()=>{
-    tab="goals";goalId=id;detailTab="plan";mapPage=0;mapScale=100;mapCollapsed=false;stepQuery="";stepFilter="";drafts=null;wizardDirty=false;overlay=null;modalDirty=false;
+    tab="goals";goalId=id;detailTab="plan";mapPage=0;mapScale=0;mapCollapsed=false;stepQuery="";stepFilter="";drafts=null;wizardDirty=false;overlay=null;modalDirty=false;
   });
   if (step) editStep(step);
 }
@@ -485,9 +486,11 @@ const mapChoices = [["mapa","Mapa"],["lista","Lista"]];
 const mapSwitch = ()=>buttons("map-view",mapChoices,viewMode());
 const stateClass = status=>({
   "Completado":"done","Pendiente":"ready","En curso":"working","Bloqueado":"blocked",
-  "Esperando respuesta":"waiting","Cancelado":"cancelled"
+  "Esperando respuesta":"waiting","Cancelado":"cancelled",[QUEUED]:"queued"
 }[status]??"ready");
 const stateText = status=>({"Completado":"✓ Completado","Bloqueado":"⏸ Bloqueado","Cancelado":"— Cancelado"}[status]??status);
+const stateGlyph = {done:"check",ready:"ring",working:"half",queued:"hourglass",blocked:"lock",waiting:"clock",cancelled:"cross"};
+const legendOrder = ["Completado","En curso","Pendiente",QUEUED,"Esperando respuesta","Bloqueado","Cancelado"];
 function mapNode(action,id,name,glyph,caption,state,extra="",style="") {
   return `<button type="button" class="map-node ${stateClass(state)}" data-do="${action}" data-id="${esc(id)}" ${style?`style="${style}"`:""}
     title="${esc(name)}" aria-label="${esc(name+" · "+caption+(extra?" · "+extra:""))}">
@@ -506,76 +509,80 @@ function goalCollection() {
     }).join("")}</div>
   </section>`).join("");
 }
-const mapColumns=()=>innerWidth>=375?3:2;
-let mapPage=0, mapScale=100, mapCollapsed=false, mapObserver, mapDrawing;
-const mapColors=["done","ready","working","blocked","waiting","cancelled"];
+const mapColumns=()=>Math.round(innerWidth/40);
+let mapPage=0, mapScale=0, mapCollapsed=false, mapObserver, mapDrawing, mapControls=[];
 function processMap(g) {
-  const layout=planMap(g.steps,mapColumns());
-  const pageIndex=Math.min(mapPage,Math.max(0,layout.pages.length-1));
-  const page=layout.pages[pageIndex];
-  const state=step=>taskState(step,layout.index);
+  const model=buildCircuit(g.steps);
+  const parts=sections(model);
+  const byId=new Map(g.steps.map(s=>[s.id,s]));
+  const state=step=>taskState(step,byId);
   const next=g.steps.find(step=>["Pendiente","En curso"].includes(state(step)));
   const counters=new Map();
   for (const step of g.steps) counters.set(state(step),(counters.get(state(step))??0)+1);
-  const progress=goalProgress(g);
-  const stepName=id=>layout.index.get(id).name;
-  const local=layout.edges.filter(e=>layout.pageById.get(e.from)===pageIndex&&layout.pageById.get(e.to)===pageIndex);
-  const cross=layout.edges.filter(e=>{
-    const from=layout.pageById.get(e.from),to=layout.pageById.get(e.to);
-    return from!==to && (from===pageIndex || to===pageIndex);
-  });
-  mapDrawing={edges:local,index:layout.index};
-  return `<section class="process-shell process-compact" aria-label="Mapa del proceso">
-    <div class="map-center">${icon(cat(g.categoryId).icon)}<strong>${esc(g.name)}</strong><b>${progress===null?"":progress+"%"}</b></div>
-    ${page?`<div class="map-tools" data-no-swipe>
-      ${layout.pages.length>1?select("map-page","Tramo",layout.pages.map((p,i)=>[i,i+1+" de "+layout.pages.length+" · "+p.kind]),pageIndex):""}
+  const progress=goalProgress(g), tasks=taskProgress(g), money=economicProgress(g);
+  const active=g.steps.filter(s=>s.status!=="Cancelado"), doneCount=active.filter(s=>s.status==="Completado").length;
+  const node=(step,number)=>{
+    const st=state(step), cls=stateClass(st), parent=byId.get(step.parentId);
+    return `<button type="button" class="cnode ${cls}" data-do="step-edit" data-id="${esc(step.id)}"
+      aria-label="${esc(number+". "+step.name+" · "+st+(parent?" · subtarea de "+parent.name:""))}">
+      <span class="cnum">${number}</span>${icon(types.find(t=>t[0]===step.type)?.[2]??"list")}<b>${esc(step.name)}</b>
+      <span class="cstate" title="${esc(st)}">${icon(stateGlyph[cls])}</span></button>`;
+  };
+  const sectionOf=new Map(parts.flatMap((p,i)=>[...p.ids].map(id=>[id,i])));
+  mapDrawing={model,parts,tone:e=>byId.get(e.from)?.status==="Completado"?"done":stateClass(state(byId.get(e.to)))};
+  const canvas=!g.steps.length?empty("Añadí los pasos que necesitás para conseguir tu meta."):parts.length===1?circuitHTML(model,parts[0],node,0):
+    parts.map((p,i)=>{
+      const cross=model.edges.filter(e=>(sectionOf.get(e.from)===i)!==(sectionOf.get(e.to)===i)&&(sectionOf.get(e.from)===i||sectionOf.get(e.to)===i));
+      return `<details class="cmap-section" data-section="${i}" ${i===0?"open":""}><summary>${esc(p.title)} · ${p.ids.size} pasos</summary>
+        ${circuitHTML(model,p,node,i)}
+        ${cross.length?`<details class="map-cross"><summary>Conexiones con otras secciones (${cross.length})</summary>${cross.map(e=>{
+          const target=sectionOf.get(e.from)===i?e.to:e.from;
+          return btn("map-jump",esc(byId.get(e.from).name+" → "+byId.get(e.to).name),{id:target,theme:"ghost"});
+        }).join("")}</details>`:""}</details>`;
+    }).join("");
+  return `<section class="process-shell cmap-shell" aria-label="Mapa del proceso">
+    <div class="cmap-hub"><div class="cmap-hex">${icon(cat(g.categoryId).icon)}<strong>${esc(g.name)}</strong><b>${progress===null?"—":progress+"%"}</b></div></div>
+    ${g.steps.length?`<div class="map-tools cmap-tools" data-no-swipe>
       ${btn("map-center","Ajustar",{theme:"ghost"})}
       ${btn("map-zoom","−",{id:"out",aria:"Alejar mapa",theme:"ghost"})}
       ${btn("map-zoom","+",{id:"in",aria:"Ampliar mapa",theme:"ghost"})}
-      ${layout.pages.length>1?btn("map-collapse",mapCollapsed?"Expandir tramo":"Contraer tramo",{theme:"ghost",pressed:!mapCollapsed}):""}
-    </div>
-    ${layout.edges.length?"":'<p class="map-hint">Orden visual de los pasos. Las flechas aparecen al guardar dependencias.</p>'}
-    ${mapCollapsed?'<p class="map-hint">Tramo contraído.</p>':`<div class="process-scroll" data-no-swipe tabindex="0" aria-label="Mapa desplazable de dependencias">
-      <div class="process-board" style="--cols:${Math.max(1,...page.rows.map(row=>row.length))};width:${mapScale}%">
-        <svg class="process-edges" aria-hidden="true"><defs>${mapColors.map(color=>`<marker id="arrow-${color}" markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="map-arrow ${color}" d="M0 0 L8 4 L0 8Z"/></marker>`).join("")}</defs><g class="map-paths"></g></svg>
-        ${page.rows.map((row,rowIndex)=>`<div class="process-row" data-row="${rowIndex}">${row.map(step=>{
-          const caption=step.parentId?"Subtarea de "+stepName(step.parentId):"";
-          return mapNode("step-edit",step.id,step.name,types.find(t=>t[0]===step.type)?.[2]??"list",stateText(state(step)),state(step),caption);
-        }).join("")}</div>`).join("")}
-      </div>
-    </div>`}
-    ${cross.length?`<details class="map-cross"><summary>Conexiones con otros tramos (${cross.length})</summary>
-      ${cross.map(e=>{
-        const other=layout.pageById.get(layout.pageById.get(e.from)===pageIndex?e.to:e.from);
-        return btn("map-jump",esc(stepName(e.from)+" → "+stepName(e.to))+" · Tramo "+(other+1),{id:other,theme:"ghost"});
-      }).join("")}</details>`:""}` : empty("Añadí los pasos que necesitás para conseguir tu meta.")}
-    ${counters.size?`<div class="map-legend">${[...counters].map(([s,count])=>`<span class="${stateClass(s)}">${stateText(s)} (${count})</span>`).join("")}</div>`:""}
+    </div>${model.plain?'<p class="map-hint">Orden visual de los pasos. Las flechas aparecen al guardar dependencias.</p>':""}`:""}
+    ${canvas}
+    ${progress!==null?`<div class="cmap-progress">
+      <div class="cmap-progress-head"><span>Progreso de la meta</span><b>${progress}%</b></div>
+      <div class="cmap-bar"><i style="width:${progress}%"></i></div>
+      <div class="cmap-split">${tasks!==null?`<span>${icon("list")}Tareas · <b>${tasks}%</b> <small>${doneCount} de ${active.length}</small></span>`:""}
+      ${money!==null?`<span>${icon("coins")}Ahorro · <b>${money}%</b> <small>${fmt(g.saved,g.currency)} de ${fmt(g.price,g.currency)}</small></span>`:""}</div>
+    </div>`:""}
+    ${counters.size?`<div class="map-legend cmap-legend">${legendOrder.filter(s=>counters.has(s)).map(s=>`<span class="${stateClass(s)}">${icon(stateGlyph[stateClass(s)])}${esc(s)} (${counters.get(s)})</span>`).join("")}</div>`:""}
     ${next?btn("step-edit","Próximo paso · "+esc(next.name),{id:next.id,glyph:"right",theme:"ghost map-next"}):""}
   </section>`;
 }
 function mountMap() {
   mapObserver?.disconnect();
-  const board=screen.querySelector(".process-board");
-  if (!board) return;
-  const {edges,index}=mapDrawing;
-  const svg=board.querySelector("svg.process-edges");
-  const paint=()=>{
-    const outer=board.getBoundingClientRect();
-    if (!outer.width) return;
-    const nodes=[...board.querySelectorAll(".map-node")];
-    const boxes=new Map(nodes.map(el=>{
-      const rect=el.getBoundingClientRect();
-      return [el.dataset.id,{x:rect.left-outer.left,y:rect.top-outer.top,width:rect.width,height:rect.height,row:Number(el.parentElement.dataset.row)}];
-    }));
-    svg.setAttribute("viewBox",`0 0 ${outer.width} ${outer.height}`);
-    const wires=wirePaths(edges,boxes,outer.width);
-    svg.querySelector(".map-paths").innerHTML=wires.map((d,i)=>{
-      const tone=stateClass(taskState(index.get(edges[i].to),index));
-      return `<path class="map-wire ${tone}" d="${d}" marker-end="url(#arrow-${tone})"/>`;
-    }).join("");
+  mapControls=[];
+  if (!mapDrawing || !screen.querySelector(".cmap-view")) return;
+  const {model,parts,tone}=mapDrawing;
+  const mountView=view=>{
+    if (view.dataset.mounted || !view.offsetParent) return;
+    view.dataset.mounted="1";
+    const control=mountCircuit(view,model,parts[Number(view.dataset.section)],{tone,getScale:()=>mapScale,setScale:v=>{mapScale=v;}});
+    control.section=Number(view.dataset.section);
+    mapControls.push(control);
   };
-  paint();
-  if ("ResizeObserver" in window) {mapObserver=new ResizeObserver(paint);mapObserver.observe(board);}
+  screen.querySelectorAll(".cmap-view").forEach(mountView);
+  screen.querySelectorAll(".cmap-section").forEach(d=>d.addEventListener("toggle",()=>{if (d.open) mountView(d.querySelector(".cmap-view"));}));
+}
+function jumpToStep(id) {
+  const view=[...screen.querySelectorAll(".cmap-view")].find(v=>v.querySelector(`.cnode[data-id="${CSS.escape(id)}"]`));
+  if (!view) return;
+  const details=view.closest(".cmap-section");
+  if (details && !details.open) details.open=true;
+  requestAnimationFrame(()=>{
+    if (!view.dataset.mounted) mountMap();
+    mapControls.find(c=>c.section===Number(view.dataset.section))?.focus(id);
+    view.scrollIntoView({block:"nearest",behavior:"smooth"});
+  });
 }
 function stepList(g) {
   const byId=new Map(g.steps.map(s=>[s.id,s]));
@@ -704,7 +711,7 @@ function detailView(g) {
     content=mapSwitch()+(viewMode()==="mapa"?processMap(g):`
       <div class="task-filters">
         ${input("step-query","Buscar pasos",stepQuery,'id="step-query" type="search"')}
-        ${select("step-state","Estado",[["","Todos"],...options(states)],stepFilter)}
+        ${select("step-state","Estado",[["","Todos"],...options([...states,QUEUED])],stepFilter)}
       </div><div class="steps" id="step-list">${stepList(g)}</div>`)+
       `<div class="center">${btn("step-add","Añadir paso",{glyph:"plus",theme:"primary large"})}</div>`;
   }
@@ -730,7 +737,7 @@ function detailView(g) {
     <div class="summary-text">${g.date?`<div>${icon("calendar")}<span>Objetivo · ${prettyDate(g.date)}</span></div>`:""}
       ${g.price?`<div>${icon("coins")}<span>Presupuesto · ${fmt(g.price,g.currency)}</span></div>`:""}
       <div>${icon("clock")}<span>Estado · <b class="status">${esc(g.status)}</b></span></div>
-      ${tasks!==null&&saved!==null?`<div>${icon("coins")}<span>Ahorro · ${saved}%</span></div>`:""}
+      ${tasks!==null&&saved!==null?`<div>${icon("list")}<span>Tareas · ${tasks}%</span></div><div>${icon("coins")}<span>Ahorro · ${saved}% · ${fmt(g.saved,g.currency)} de ${fmt(g.price,g.currency)}</span></div>`:""}
       ${next?`<small>Próximo · ${esc(next.name)}</small>`:""}
     </div></div>`}
     ${savingActions}
@@ -1002,7 +1009,7 @@ function profile() {
       <div class="actions">${btn("export","Exportar copia cifrada",{theme:"primary"})}${btn("import","Importar copia",{theme:"ghost"})}${btn("export-json","Exportar JSON sin cifrar",{theme:"link"})}</div>
       ${session.payload.previous?btn("restore-previous","Recuperar datos anteriores a la última importación",{theme:"link"}):""}
       ${Object.keys(session.payload.legacyCopies??{}).length?btn("restore-legacy","Recuperar una copia anterior de 2.0",{theme:"link"}):""}`)+
-    panel(`<h2>Instalación</h2><p>Mis Metas 2.2</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
+    panel(`<h2>Instalación</h2><p>Mis Metas 2.3</p><div class="actions">${btn("install","Instalar Metas",{theme:"primary"})}
       ${btn("check-update","Buscar actualización",{theme:"ghost"})}</div>`);
 }
 function confirmImport(imported, source, recovery=false) {
@@ -1157,9 +1164,9 @@ const commands = {
     });
   },
   "detail-tab":id=>{detailTab=id;render();},
-  "map-jump":id=>{mapPage=Number(id);mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0);},
-  "map-center":()=>{mapScale=100;mapCollapsed=false;render();screen.querySelector(".process-scroll")?.scrollTo(0,0);},
-  "map-zoom":id=>{mapScale=Math.min(175,Math.max(100,mapScale+(id==="in"?25:-25)));render();},
+  "map-jump":id=>jumpToStep(id),
+  "map-center":()=>mapControls.forEach(c=>c.fit()),
+  "map-zoom":id=>mapControls.forEach(c=>c.zoomBy(id==="in"?1.2:1/1.2)),
   "map-collapse":()=>{mapCollapsed=!mapCollapsed;render();},
   "step-add":()=>editStep(), "step-edit":id=>editStep(id), "step-check":checkStep,
   "step-parent":id=>{if(discardAllowed(false))editStep(undefined,{parent:id});},
